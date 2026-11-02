@@ -84,8 +84,35 @@ test.afterAll(async () => {
   fs.rmSync(userData, { recursive: true, force: true });
 });
 
+/** Logs what the fake microphone actually delivers on this machine (helps diagnose CI-only audio problems). */
+async function audioProbe(page: Page) {
+  const os = await app.evaluate(({ systemPreferences }) => (process.platform === 'darwin' ? systemPreferences.getMediaAccessStatus('microphone') : 'n/a'));
+  const r = await page.evaluate(async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const track = stream.getAudioTracks()[0];
+    const ctx = new AudioContext();
+    await ctx.resume();
+    const an = ctx.createAnalyser();
+    ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    let peak = 0;
+    for (let i = 0; i < 30; i++) {
+      await new Promise((res) => setTimeout(res, 100));
+      an.getFloatTimeDomainData(buf);
+      peak = Math.max(peak, Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / buf.length));
+    }
+    const out = { label: track.label, muted: track.muted, state: track.readyState, ctx: ctx.state, peakRms: Number(peak.toFixed(4)) };
+    stream.getTracks().forEach((t) => t.stop());
+    await ctx.close();
+    return out;
+  });
+  console.log(`[audio probe] mic permission: ${os} · ${JSON.stringify(r)}`);
+  return r;
+}
+
 test('full journey', async () => {
   const page = await mainPage();
+  await audioProbe(page);
   page.on('dialog', (d) => void d.accept());
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
