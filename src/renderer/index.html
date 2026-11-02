@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:" />
+  <title>Kestrel</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <nav id="sidebar">
+      <div class="brand"><span class="logo">◆</span> Kestrel</div>
+      <button data-view="home" class="nav active">New session</button>
+      <button data-view="prep" class="nav">Interview prep</button>
+      <button data-view="stories" class="nav">Story bank</button>
+      <button data-view="sessions" class="nav">Past sessions</button>
+      <button data-view="mock" class="nav">Mock interview</button>
+      <button data-view="ats" class="nav">Resume ATS check</button>
+      <button data-view="profile" class="nav">Profile &amp; resume</button>
+      <button data-view="settings" class="nav">Settings</button>
+      <div class="hotkeys" id="sideHotkeys"></div>
+    </nav>
+    <main id="view"></main>
+  </div>
+  <div id="toast"></div>
+  <script src="../shared/markdown.js"></script>
+  <script src="../shared/question.js"></script>
+  <script src="../shared/ats.js"></script>
+  <script src="../shared/vad.js"></script>
+  <script src="../shared/hotkeys.js"></script>
+  <script src="../../node_modules/mermaid/dist/mermaid.min.js"></script>
+  <script src="audio.js"></script>
+  <script src="app.js"></script>
+  <script src="prep.js"></script>
+  <script src="wizard.js"></script>
+</body>
+</html>

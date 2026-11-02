@@ -1,0 +1,45 @@
+{
+  "name": "kestrel-copilot",
+  "productName": "Kestrel",
+  "version": "0.1.0",
+  "description": "Real-time AI copilot for interviews, sales calls and meetings: live transcription, context-aware answer suggestions, screen analysis and post-call notes.",
+  "main": "src/main/main.js",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder"
+  },
+  "build": {
+    "appId": "dev.kestrel.copilot",
+    "files": [
+      "src/**/*",
+      "node_modules/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Kestrel transcribes your microphone during sessions you start.",
+        "NSScreenCaptureUsageDescription": "Kestrel captures system audio and screenshots you request."
+      }
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.3.0",
+    "@google/genai": "^2.32.0",
+    "mermaid": "^12.2.0",
+    "openai": "^7.47.0",
+    "pdf-parse": "^1.1.1"
+  },
+  "devDependencies": {
+    "electron": "^45.2.1",
+    "electron-builder": "^26.18.0"
+  }
+}
