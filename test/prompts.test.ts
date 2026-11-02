@@ -6,7 +6,7 @@ test('system prompt carries context and caps instructions at 20k chars', () => {
   const sys = p.answerSystem({ mode: 'interview', company: 'Acme', role: 'SRE', instructions: 'x'.repeat(25000), language: 'en' }, { resume: 'Did things at Foo' });
   assert.match(sys, /<company>\nAcme/);
   assert.match(sys, /<my_resume>\nDid things at Foo/);
-  assert.strictEqual(sys.match(/<instructions_from_me>\n(x+)/)[1].length, 20000);
+  assert.strictEqual(sys.match(/<instructions_from_me>\n(x+)/)![1].length, 20000);
 });
 
 test('resume can be excluded', () => {
@@ -14,7 +14,7 @@ test('resume can be excluded', () => {
 });
 
 test('transcript tail keeps most recent lines within budget', () => {
-  const entries = Array.from({ length: 100 }, (_, i) => ({ speaker: i % 2 ? 'me' : 'them', text: 'line ' + i }));
+  const entries = Array.from({ length: 100 }, (_, i) => ({ speaker: (i % 2 ? 'me' : 'them') as 'me' | 'them', text: 'line ' + i }));
   const t = p.formatTranscript(entries, 60);
   assert.match(t, /line 99$/);
   assert.ok(!t.includes('line 0\n'));

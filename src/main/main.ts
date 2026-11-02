@@ -19,6 +19,8 @@ import type { Bounds, Events, FailedHotkey, Invokes, Sends } from '../shared/ipc
 import type { Notes, OverlayLayout, PrepPack, SessionCtx, Story } from '../shared/types';
 
 // ---------- startup: paths, build info, logging, opt-in crash reporting (must precede app 'ready') ----------
+// Automated tests run with an isolated, throwaway data folder.
+if (process.env.KESTREL_USER_DATA) app.setPath('userData', process.env.KESTREL_USER_DATA);
 const isMac = process.platform === 'darwin';
 const DEV_URL = process.env.KESTREL_DEV_URL;
 const RENDERER_DIR = path.join(__dirname, '..', '..', 'renderer');
@@ -70,8 +72,12 @@ const toWin = <K extends keyof Events>(channel: K, data: Events[K]) => emit(win?
 const toOverlay = <K extends keyof Events>(channel: K, data: Events[K]) => emit(overlay && !overlay.isDestroyed() ? overlay.webContents : null, channel, data);
 
 function loadPage(w: BrowserWindow, page: 'index' | 'overlay') {
-  if (DEV_URL) void w.loadURL(new URL(`${page}.html`, DEV_URL).toString());
-  else void w.loadFile(path.join(RENDERER_DIR, `${page}.html`));
+  const query: Record<string, string> = fakes ? { e2e: '1' } : {}; // test hooks in the UI only under automated tests
+  if (DEV_URL) {
+    const url = new URL(`${page}.html`, DEV_URL);
+    Object.entries(query).forEach(([k, v]) => url.searchParams.set(k, v));
+    void w.loadURL(url.toString());
+  } else void w.loadFile(path.join(RENDERER_DIR, `${page}.html`), { query });
 }
 
 function watchRenderer(w: BrowserWindow, name: string) {

@@ -63,6 +63,6 @@ test('matches live questions to prepared ones by meaning words', () => {
   assert.ok(questionSimilarity('How would you design a rate limiter?', 'How would you design a URL shortener?') < 0.5);
   assert.ok(questionSimilarity('Tell me about yourself', 'Tell me about your weaknesses') < 0.3);
   const items = [{ question: 'Tell me about yourself' }, { question: 'Why do you want to leave your current job?' }];
-  assert.strictEqual(matchPrepared('Thanks for coming in. So, tell me a bit about yourself.', items).item, items[0]);
+  assert.strictEqual(matchPrepared('Thanks for coming in. So, tell me a bit about yourself.', items)!.item, items[0]);
   assert.strictEqual(matchPrepared('How do you handle conflict with a teammate?', items), null);
 });
