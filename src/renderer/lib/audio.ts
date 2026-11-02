@@ -1,6 +1,7 @@
 // Audio capture + utterance segmentation. Each detected utterance becomes a standalone webm/opus blob for transcription.
 import { Vad, type CutEvent, type VadOptions } from '@shared/vad';
 import type { Speaker } from '@shared/types';
+import { api } from './api';
 
 const MIME = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
 const FRAME_MS = 50;
@@ -123,8 +124,25 @@ export class SegmentRecorder {
   }
 }
 
+// Automated tests on macOS: Chromium can't play a file as its fake microphone there, so the test fixture is
+// decoded and played into a MediaStream instead. Enabled only by the test harness (?fakeAudio=1).
+const fakeAudio = new URLSearchParams(location.search).get('fakeAudio') === '1';
+let fixtureBytes: Promise<ArrayBuffer> | null = null;
+async function fixtureStream(): Promise<MediaStream> {
+  fixtureBytes ??= api.invoke('e2e:fixture');
+  const ctx = new AudioContext();
+  const buffer = await ctx.decodeAudioData((await fixtureBytes).slice(0));
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  const dest = ctx.createMediaStreamDestination();
+  src.connect(dest);
+  src.start(); // plays once from the start, like Chromium's %noloop fake file
+  return dest.stream;
+}
+
 // Your microphone: browser echo cancellation + noise suppression + auto gain (clean voice, levels normalised).
 export function getMicStream(deviceId?: string): Promise<MediaStream> {
+  if (fakeAudio) return fixtureStream();
   return navigator.mediaDevices.getUserMedia({
     audio: {
       deviceId: deviceId ? { exact: deviceId } : undefined,
@@ -136,6 +154,7 @@ export function getMicStream(deviceId?: string): Promise<MediaStream> {
 // Their audio: raw (no processing) so the call audio is not distorted or ducked.
 const RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 export async function getThemStream(source: string): Promise<MediaStream> {
+  if (fakeAudio) return fixtureStream();
   if (source && source !== 'system') {
     return navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: source }, ...RAW } });
   }

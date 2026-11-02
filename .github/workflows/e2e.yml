@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest] # TEMPORARY: debugging macOS; restore [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -33,9 +33,6 @@ jobs:
         run: npm run build
         env:
           KESTREL_SENTRY_DSN: ${{ secrets.KESTREL_SENTRY_DSN }}
-      - name: TEMPORARY audio probe (macOS)
-        if: runner.os == 'macOS'
-        run: node e2e/probe-audio.cjs
       - name: End-to-end test (Linux, virtual display)
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1440x900x24" npx playwright test

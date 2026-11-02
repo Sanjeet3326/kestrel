@@ -61,6 +61,8 @@ export interface Invokes {
   'diagnostics:get': { args: []; result: string };
   'diagnostics:openLogs': { args: []; result: void };
   'crash:status': { args: []; result: { available: boolean; enabled: boolean; active: boolean } };
+  /** Automated tests only: the WAV fixture played as the microphone where Chromium can't (macOS). */
+  'e2e:fixture': { args: []; result: ArrayBuffer };
 }
 
 export interface Bounds { x: number; y: number; width: number; height: number }

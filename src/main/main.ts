@@ -72,7 +72,8 @@ const toWin = <K extends keyof Events>(channel: K, data: Events[K]) => emit(win?
 const toOverlay = <K extends keyof Events>(channel: K, data: Events[K]) => emit(overlay && !overlay.isDestroyed() ? overlay.webContents : null, channel, data);
 
 function loadPage(w: BrowserWindow, page: 'index' | 'overlay') {
-  const query: Record<string, string> = fakes ? { e2e: '1' } : {}; // test hooks in the UI only under automated tests
+  // Test hooks in the UI only under automated tests (fakeAudio: play the WAV fixture as the microphone).
+  const query: Record<string, string> = fakes ? { e2e: '1', ...(process.env.KESTREL_E2E_AUDIO ? { fakeAudio: '1' } : {}) } : {};
   if (DEV_URL) {
     const url = new URL(`${page}.html`, DEV_URL);
     Object.entries(query).forEach(([k, v]) => url.searchParams.set(k, v));
@@ -572,6 +573,10 @@ function ipc() {
     }
   });
 
+  if (fakes && process.env.KESTREL_E2E_AUDIO) {
+    const wav = fs.readFileSync(process.env.KESTREL_E2E_AUDIO);
+    handle('e2e:fixture', () => wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength) as ArrayBuffer);
+  }
   handle('diagnostics:get', () => diagnostics());
   handle('diagnostics:openLogs', async () => { await shell.openPath(log.dir); });
   handle('crash:status', () => ({ available: !!sentryDsn, enabled: !!store.getSettings().crashReports, active: crashReportingActive() }));

@@ -12,6 +12,8 @@ declare global { interface Window { kestrel: KestrelApi } }
 const ROOT = path.resolve(__dirname, '..');
 const WAV = path.join(ROOT, 'e2e', 'fixtures', 'interviewer.wav');
 const isMac = process.platform === 'darwin';
+// Play the fixture from inside the app instead of through Chromium's fake mic: required on macOS, optional elsewhere.
+const appPlaysFixture = isMac || process.env.E2E_FIXTURE_AUDIO === '1';
 
 interface Fakes { llmCalls: { question: string; system: string }[]; notices: string[]; sttCalls: number; reset(): void }
 interface WinInfo { url: string; visible: boolean; bounds: { x: number; y: number; width: number; height: number } }
@@ -60,11 +62,9 @@ test.beforeAll(async () => {
       '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
       `--use-file-for-fake-audio-capture=${WAV}%noloop`,
       ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
-      // macOS runs Chromium's audio service in a separate sandboxed process that may not read the WAV fixture
-      // (the fake mic then delivers pure silence). Run it in-process for tests only.
-      ...(isMac ? ['--disable-features=AudioServiceOutOfProcess,AudioServiceSandbox'] : []),
     ],
-    env: { ...process.env, KESTREL_E2E: '1', KESTREL_USER_DATA: userData },
+    // On macOS the fake mic can't read files, so the app plays the fixture itself (see src/renderer/lib/audio.ts).
+    env: { ...process.env, KESTREL_E2E: '1', KESTREL_USER_DATA: userData, ...(appPlaysFixture ? { KESTREL_E2E_AUDIO: WAV } : {}) },
   });
 });
 
