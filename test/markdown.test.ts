@@ -1,7 +1,6 @@
-const test = require('node:test');
-const assert = require('node:assert');
-const { render } = require('../src/shared/markdown');
-
+import { test } from 'vitest';
+import assert from 'node:assert';
+import { render } from '../src/shared/markdown';
 test('escapes html and renders basics', () => {
   const h = render('**Lead** with <script>x</script>\n- one\n- `two`\n\n```python\nprint("<b>")\n```');
   assert.ok(!h.includes('<script>'));

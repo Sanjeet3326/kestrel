@@ -1,7 +1,6 @@
-const test = require('node:test');
-const assert = require('node:assert');
-const { resolveConnection } = require('../src/main/llm');
-
+import { test } from 'vitest';
+import assert from 'node:assert';
+import { resolveConnection } from '../src/main/llm';
 test('known names pick protocol and URL', () => {
   assert.strictEqual(resolveConnection({ name: 'Claude', apiKey: 'k', model: 'claude-sonnet-5-5' }).kind, 'anthropic');
   assert.strictEqual(resolveConnection({ name: 'gemini', apiKey: 'k', model: 'gemini-2.5-pro' }).kind, 'google');

@@ -1,7 +1,6 @@
-const test = require('node:test');
-const assert = require('node:assert');
-const H = require('../src/shared/hotkeys');
-
+import { test } from 'vitest';
+import assert from 'node:assert';
+import * as H from '../src/shared/hotkeys';
 test('defaults are valid and unique', () => {
   assert.deepStrictEqual(H.validate(H.DEFAULTS), {});
 });

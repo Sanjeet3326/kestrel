@@ -1,7 +1,6 @@
-const test = require('node:test');
-const assert = require('node:assert');
-const { Vad } = require('../src/shared/vad');
-
+import { test } from 'vitest';
+import assert from 'node:assert';
+import { Vad } from '../src/shared/vad';
 // Drive the VAD with a level timeline: [[rms, durationMs], ...]. Returns emitted events with timestamps.
 function run(vad, timeline, frameMs = 50) {
   const events = [];

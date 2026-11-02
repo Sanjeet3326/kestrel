@@ -1,8 +1,7 @@
-const test = require('node:test');
-const assert = require('node:assert');
-const p = require('../src/main/prompts');
-const { parseJson } = require('../src/main/llm');
-
+import { test } from 'vitest';
+import assert from 'node:assert';
+import * as p from '../src/main/prompts';
+import { parseJson } from '../src/main/llm';
 test('system prompt carries context and caps instructions at 20k chars', () => {
   const sys = p.answerSystem({ mode: 'interview', company: 'Acme', role: 'SRE', instructions: 'x'.repeat(25000), language: 'en' }, { resume: 'Did things at Foo' });
   assert.match(sys, /<company>\nAcme/);

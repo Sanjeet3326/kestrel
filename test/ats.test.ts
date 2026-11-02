@@ -1,7 +1,6 @@
-const test = require('node:test');
-const assert = require('node:assert');
-const { scoreResume, extractKeywords } = require('../src/shared/ats');
-
+import { test } from 'vitest';
+import assert from 'node:assert';
+import { extractKeywords, scoreResume } from '../src/shared/ats';
 test('keyword extraction keeps tech terms and repeated phrases', () => {
   const kw = extractKeywords('We need Go and Kafka. Kafka streams experience. C++ a plus. Distributed systems, distributed systems at scale.');
   assert.ok(kw.includes('kafka'));

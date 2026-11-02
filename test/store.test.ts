@@ -1,10 +1,9 @@
-const test = require('node:test');
-const assert = require('node:assert');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { createStore } = require('../src/main/store');
-
+import { test } from 'vitest';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createStore } from '../src/main/store';
 const cipher = { encrypt: (v) => Buffer.from(v).toString('base64'), decrypt: (v) => Buffer.from(v, 'base64').toString() };
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'kestrel-'));
 

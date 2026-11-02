@@ -1,13 +1,16 @@
 // Extract plain text from an uploaded resume (PDF, TXT, MD).
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
 
-async function readResume(filePath) {
+type PdfParse = (data: Buffer) => Promise<{ text: string }>;
+
+export async function readResume(filePath: string): Promise<string> {
   const ext = path.extname(filePath).toLowerCase();
   const buf = fs.readFileSync(filePath);
   if (ext === '.pdf') {
-    // Require the lib entry directly: pdf-parse's index.js runs a self-test when not required as a module.
-    const pdfParse = require('pdf-parse/lib/pdf-parse.js');
+    // Load the library entry directly: pdf-parse's index.js runs a self-test when it isn't required as a module.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const pdfParse = require('pdf-parse/lib/pdf-parse.js') as PdfParse;
     const data = await pdfParse(buf);
     return tidy(data.text);
   }
@@ -15,8 +18,6 @@ async function readResume(filePath) {
   throw new Error('Unsupported resume format. Use PDF, TXT or MD.');
 }
 
-function tidy(text) {
+export function tidy(text: string): string {
   return String(text).replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
-
-module.exports = { readResume, tidy };

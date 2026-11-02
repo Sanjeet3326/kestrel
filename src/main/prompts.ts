@@ -1,17 +1,24 @@
 // Prompt assembly: session context + resume + instructions + recent transcript -> model messages.
-const MAX_INSTRUCTIONS = 20000;
+import type { KeywordReport } from '../shared/ats';
+import type { PrepQuestion, Profile, Session, SessionCtx, Story, TranscriptLine } from '../shared/types';
+
+type Ctx = Partial<SessionCtx>;
+type Prof = Partial<Profile>;
+type Line = Pick<TranscriptLine, 'speaker' | 'text'>;
+export interface PrepContext { stories?: Partial<Story>[]; questions?: Partial<PrepQuestion>[] }
+export const MAX_INSTRUCTIONS = 20000;
 const TRANSCRIPT_TAIL_CHARS = 12000;
 
-const MODE_ROLES = {
+const MODE_ROLES: Record<string, string> = {
   interview: 'a job candidate in a live interview',
   sales: 'a salesperson on a live sales call',
   meeting: 'a participant in a live work meeting',
   client: 'a consultant on a live client call',
 };
 
-function formatTranscript(entries, maxChars = TRANSCRIPT_TAIL_CHARS) {
+export function formatTranscript(entries: Line[] | undefined, maxChars = TRANSCRIPT_TAIL_CHARS): string {
   const lines = (entries || []).map((e) => `${e.speaker === 'me' ? 'Me' : 'Them'}: ${e.text}`);
-  const out = [];
+  const out: string[] = [];
   let size = 0;
   for (let i = lines.length - 1; i >= 0; i--) {
     size += lines[i].length + 1;
@@ -21,9 +28,9 @@ function formatTranscript(entries, maxChars = TRANSCRIPT_TAIL_CHARS) {
   return out.join('\n');
 }
 
-function contextBlock(ctx = {}, profile = {}) {
-  const parts = [];
-  const add = (label, v) => { if (v && String(v).trim()) parts.push(`<${label}>\n${String(v).trim()}\n</${label}>`); };
+export function contextBlock(ctx: Ctx = {}, profile: Prof = {}): string {
+  const parts: string[] = [];
+  const add = (label: string, v: unknown) => { if (v && String(v).trim()) parts.push(`<${label}>\n${String(v).trim()}\n</${label}>`); };
   add('company', ctx.company);
   add('position', ctx.role);
   add('my_name', profile.name);
@@ -34,23 +41,23 @@ function contextBlock(ctx = {}, profile = {}) {
   return parts.join('\n\n');
 }
 
-function formatStory(st) {
-  const tags = (st.skills || []).length ? ` [${st.skills.join(', ')}]` : '';
+export function formatStory(st: Partial<Story>): string {
+  const tags = st.skills?.length ? ` [${st.skills.join(', ')}]` : '';
   return `### ${st.title}${tags}\nSituation: ${st.situation || ''}\nTask: ${st.task || ''}\nAction: ${st.action || ''}\nResult: ${st.result || ''}`;
 }
 
 /** Approved stories + approved prepared answers, as prompt blocks. Unapproved drafts are never used live. */
-function prepBlock(prep = {}) {
+export function prepBlock(prep: PrepContext = {}): string {
   const stories = (prep.stories || []).filter((x) => x.approved);
   const qa = (prep.questions || []).filter((q) => q.approved && q.answer);
-  const parts = [];
+  const parts: string[] = [];
   if (stories.length) parts.push(`<my_stories>\nReal stories from my experience, reviewed by me. Prefer these for behavioral questions and keep their facts exactly.\n\n${stories.map(formatStory).join('\n\n')}\n</my_stories>`);
   if (qa.length) parts.push(`<my_prepared_answers>\nAnswers I prepared and approved. If the question matches one, adapt it and keep my wording.\n\n${qa.map((q) => `Q: ${q.question}\nA: ${q.answer}`).join('\n\n')}\n</my_prepared_answers>`);
   return parts.join('\n\n');
 }
 
-function answerSystem(ctx = {}, profile = {}, prep = {}) {
-  const who = MODE_ROLES[ctx.mode] || MODE_ROLES.meeting;
+export function answerSystem(ctx: Ctx = {}, profile: Prof = {}, prep: PrepContext = {}): string {
+  const who = MODE_ROLES[ctx.mode ?? ''] || MODE_ROLES.meeting;
   const lang = ctx.language && ctx.language !== 'auto' ? ctx.language : 'the same language the other person is speaking';
   const detail = ctx.style === 'detailed'
     ? 'Give a fuller answer: a one-line lead, then 4-7 bullets with specifics.'
@@ -73,12 +80,12 @@ ${contextBlock(ctx, profile)}
 ${prepBlock(prep)}`.trim();
 }
 
-function answerUser({ question, transcript }) {
+export function answerUser({ question, transcript }: { question: string; transcript: Line[] }): string {
   const tail = formatTranscript(transcript);
   return `<transcript>\n${tail || '(empty)'}\n</transcript>\n\nRespond to this latest prompt from Them:\n"""${String(question || '').trim() || '(use the most recent thing Them said)'}"""`;
 }
 
-function screenUser({ transcript, note }) {
+export function screenUser({ transcript, note }: { transcript: Line[]; note?: string }): string {
   return `This is a screenshot of my screen during the conversation. Identify the problem, question or diagram shown and help me respond.
 - Coding problem: restate it in one line, give the approach, complexity, and a complete, correct solution in a code block (use the language shown on screen, else Python).
 - Diagram / system design: explain it and what I should say; add a mermaid flowchart if useful.
@@ -87,11 +94,11 @@ ${note ? `\nMy note: ${note}\n` : ''}
 <recent_transcript>\n${formatTranscript(transcript, 4000) || '(empty)'}\n</recent_transcript>`;
 }
 
-function summarySystem() {
+export function summarySystem(): string {
   return 'You turn call transcripts into concise, accurate notes. Only use facts present in the transcript. Reply with JSON only.';
 }
 
-function summaryUser(session) {
+export function summaryUser(session: Partial<Session>): string {
   const isInterview = session.mode === 'interview';
   return `Session: ${session.title || ''} | Company: ${session.company || '-'} | Position: ${session.role || '-'} | Type: ${session.mode}
 
@@ -109,7 +116,7 @@ Return JSON with exactly these keys:
 }`;
 }
 
-function mockQuestionsUser({ role, company, jd, count, kind }, profile) {
+export function mockQuestionsUser({ role, company, jd, count, kind }: { role?: string; company?: string; jd?: string; count: number; kind?: string }, profile: Prof): string {
   return `Create ${count} ${kind || 'mixed behavioral and technical'} interview questions for the position below, ordered like a real interview (warm-up first).
 <position>${role || ''}</position>\n<company>${company || ''}</company>
 <job_description>\n${String(jd || '').slice(0, MAX_INSTRUCTIONS)}\n</job_description>
@@ -117,7 +124,7 @@ function mockQuestionsUser({ role, company, jd, count, kind }, profile) {
 Reply with JSON only: {"questions": ["..."]}`;
 }
 
-function mockFeedbackUser({ role, question, answer }, profile) {
+export function mockFeedbackUser({ role, question, answer }: { role?: string; question: string; answer: string }, profile: Prof): string {
   return `You are an experienced interviewer for the position "${role || 'unspecified'}". Evaluate the candidate's answer.
 <candidate_resume>\n${profile.resume || '(none)'}\n</candidate_resume>
 <question>${question}</question>
@@ -125,7 +132,7 @@ function mockFeedbackUser({ role, question, answer }, profile) {
 Reply with JSON only: {"score": 1-10, "strengths": ["..."], "improvements": ["..."], "betterAnswer": "a stronger answer in first person, grounded in the resume"}`;
 }
 
-function atsUser({ jd, resume, keywordReport }) {
+export function atsUser({ jd, resume, keywordReport }: { jd: string; resume: string; keywordReport: KeywordReport }): string {
   return `Review this resume against the job description like an ATS plus a recruiter.
 <job_description>\n${String(jd).slice(0, MAX_INSTRUCTIONS)}\n</job_description>
 <resume>\n${resume}\n</resume>
@@ -133,7 +140,7 @@ Keyword scan: matched ${keywordReport.matched.length}, missing: ${keywordReport.
 Reply with JSON only: {"overall": 0-100, "verdict": "one sentence", "fixes": ["specific edits, most impactful first"], "rewrittenSummary": "a tailored 3-line professional summary using only true facts from the resume"}`;
 }
 
-function storiesFromResumeUser(profile, existingTitles = []) {
+export function storiesFromResumeUser(profile: Prof, existingTitles: string[] = []): string {
   return `Turn my resume into a bank of STAR interview stories (Situation, Task, Action, Result) that I can tell in interviews.
 
 Rules:
@@ -151,7 +158,7 @@ Reply with JSON only:
 {"stories": [{"title": "short memorable title", "situation": "...", "task": "...", "action": "...", "result": "...", "skills": ["leadership", "kafka"]}]}`;
 }
 
-function prepQuestionsUser({ company, role, jd, count = 25 }, profile, stories = []) {
+export function prepQuestionsUser({ company, role, jd, count = 25 }: { company?: string; role?: string; jd?: string; count?: number }, profile: Prof, stories: Partial<Story>[] = []): string {
   const titles = stories.map((st) => `- ${st.title}: ${st.situation || ''} ${st.result || ''}`.slice(0, 220)).join('\n');
   return `Prepare me for an interview. Predict the ${count} questions I am most likely to be asked, most likely first, and draft my answer to each.
 
@@ -177,8 +184,3 @@ Reply with JSON only:
 {"questions": [{"question": "...", "category": "intro|behavioral|technical|role|company|situational|closing", "why": "...", "story": "story title or empty", "answer": "..."}]}`;
 }
 
-module.exports = {
-  formatStory, prepBlock, storiesFromResumeUser, prepQuestionsUser,
-  MAX_INSTRUCTIONS, formatTranscript, contextBlock, answerSystem, answerUser, screenUser,
-  summarySystem, summaryUser, mockQuestionsUser, mockFeedbackUser, atsUser,
-};
