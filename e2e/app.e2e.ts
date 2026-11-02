@@ -60,6 +60,9 @@ test.beforeAll(async () => {
       '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
       `--use-file-for-fake-audio-capture=${WAV}%noloop`,
       ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+      // macOS runs Chromium's audio service in a separate sandboxed process that may not read the WAV fixture
+      // (the fake mic then delivers pure silence). Run it in-process for tests only.
+      ...(isMac ? ['--disable-features=AudioServiceOutOfProcess,AudioServiceSandbox'] : []),
     ],
     env: { ...process.env, KESTREL_E2E: '1', KESTREL_USER_DATA: userData },
   });
