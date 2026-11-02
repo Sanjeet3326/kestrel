@@ -5,7 +5,7 @@ import type { AnswerRecord, PrepQuestion, Session, SessionCtx, Speaker } from '@
 import type { FailedHotkey } from '@shared/ipc';
 import { api, errMsg, isMac, uid } from './api';
 import { SegmentRecorder, getMicStream, getThemStream, type SegmentInfo } from './audio';
-import { logInfo } from './logging';
+import { logInfo, logWarn } from './logging';
 
 export interface LiveEntry {
   id: string; speaker: Speaker; text: string; t: number; pending: boolean;
@@ -65,9 +65,10 @@ export class LiveSession {
   /** Connect audio, start recording, hide the app and show the answer panel. */
   static async start(ctx: SessionCtx, deps: LiveDeps, resume?: Session | null): Promise<{ session: LiveSession; failedHotkeys: FailedHotkey[] }> {
     await api.invoke('permissions:check');
-    const themStream = await getThemStream(ctx.themSource);
+    const themStream = await getThemStream(ctx.themSource).catch((e: unknown) => { logWarn(`live: their audio unavailable: ${errMsg(e)}`); throw e; });
     let micStream: MediaStream | null = null;
     try { micStream = await getMicStream(ctx.micSource); } catch (e) {
+      logWarn(`live: microphone unavailable: ${errMsg(e)}`);
       if (ctx.transcribeMe) deps.notify('Microphone unavailable: ' + errMsg(e), true);
     }
     const s = new LiveSession(ctx, deps, resume);

@@ -4,6 +4,7 @@ import type { Speaker } from '@shared/types';
 import { api, errMsg, uid } from '../lib/api';
 import { SegmentRecorder, getMicStream, getThemStream, listInputs, type InputDevice } from '../lib/audio';
 import { Meter } from './ui';
+import { logInfo, logWarn } from '../lib/logging';
 
 interface Line { id: string; who: Speaker; text: string; ms?: number; error?: boolean; pending: boolean }
 interface Level { value: number; threshold: number; voiced: boolean; status: string }
@@ -50,12 +51,14 @@ export function AudioCheck({ themSource, micSource, language, onHeard }: {
           setLines((ls) => ls.map((x) => (x.id === id ? { ...x, pending: false, text: text || '(nothing recognised)', ms: performance.now() - t0 } : x)));
           if (text) heardRef.current?.(who, text);
         } catch (e) {
+          logWarn(`audio check: transcription failed: ${errMsg(e)}`);
           setLines((ls) => ls.map((x) => (x.id === id ? { ...x, pending: false, text: errMsg(e), error: true } : x)));
         }
       },
     });
-    try { mine.push(make(await getThemStream(themSource), 'them')); } catch (e) { status('them', errMsg(e)); }
-    try { mine.push(make(await getMicStream(micSource), 'me')); } catch (e) { status('me', errMsg(e)); }
+    try { mine.push(make(await getThemStream(themSource), 'them')); } catch (e) { status('them', errMsg(e)); logWarn(`audio check: their audio unavailable: ${errMsg(e)}`); }
+    try { mine.push(make(await getMicStream(micSource), 'me')); } catch (e) { status('me', errMsg(e)); logWarn(`audio check: microphone unavailable: ${errMsg(e)}`); }
+    logInfo(`audio check started · ${mine.length} source(s) · their audio: ${themSource === 'system' ? 'system' : 'input device'}`);
     if (recs.current !== mine) { mine.forEach((r) => r.stop()); return; } // stopped while starting
     await Promise.all(mine.map((r) => r.start()));
   }

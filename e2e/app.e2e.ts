@@ -65,6 +65,20 @@ test.beforeAll(async () => {
   });
 });
 
+// On failure, attach what the app itself saw: its log file and the text on screen in every window.
+test.afterEach(async ({}, info) => {
+  if (info.status === info.expectedStatus) return;
+  const logFile = path.join(userData, 'logs', 'kestrel.log');
+  const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '(no log)';
+  const screens = await app.evaluate(async ({ BrowserWindow }) => Promise.all(BrowserWindow.getAllWindows().map(async (w) => {
+    const text = await w.webContents.executeJavaScript('document.body.innerText').catch((e: Error) => `(unreadable: ${e.message})`);
+    return `--- ${w.webContents.getURL().split('/').pop()} (visible: ${w.isVisible()})\n${text}`;
+  }))).catch((e: Error) => [`(could not read windows: ${e.message})`]);
+  await info.attach('kestrel.log', { body: log, contentType: 'text/plain' });
+  await info.attach('screens.txt', { body: screens.join('\n\n'), contentType: 'text/plain' });
+  console.log(`\n===== kestrel.log =====\n${log}\n===== screens =====\n${screens.join('\n\n')}\n`);
+});
+
 test.afterAll(async () => {
   await app?.close();
   fs.rmSync(userData, { recursive: true, force: true });
