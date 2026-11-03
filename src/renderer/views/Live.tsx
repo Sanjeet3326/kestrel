@@ -38,7 +38,7 @@ export function LiveView({ session }: { session: LiveSession }) {
           <div className="scroll" id="transcript" ref={scroller}>
             {v.transcript.length === 0 && <p className="muted">Listening… speech appears here a moment after each sentence.</p>}
             {v.transcript.map((e) => (
-              <p key={e.id} className={`utt ${e.speaker}${e.pending ? ' pending' : ''}${e.q ? ' q' : ''}`}>
+              <p key={e.id} className={`utt ${e.speaker}${e.pending || e.partial ? ' pending' : ''}${e.q ? ' q' : ''}`}>
                 <b>{e.speaker === 'me' ? 'Me' : 'Them'}</b>{e.pending ? 'transcribing…' : e.text}
               </p>
             ))}

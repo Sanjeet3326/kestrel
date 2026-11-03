@@ -5,11 +5,13 @@ import type { AnswerRecord, PrepQuestion, Session, SessionCtx, Speaker } from '@
 import type { FailedHotkey } from '@shared/ipc';
 import { api, errMsg, isMac, uid } from './api';
 import { SegmentRecorder, getMicStream, getThemStream, type SegmentInfo } from './audio';
+import { LiveTranscriber } from './streaming';
 import { logInfo, logWarn } from './logging';
 
 export interface LiveEntry {
   id: string; speaker: Speaker; text: string; t: number; pending: boolean;
   start?: number | null; end?: number; q?: boolean; answered?: boolean;
+  partial?: boolean; // live words of a sentence still being spoken (streaming transcription)
 }
 export interface LiveAnswer {
   reqId: string; label: string; text: string; status: 'streaming' | 'done' | 'error' | 'stopped'; meta: string; prepared?: boolean;
@@ -36,6 +38,9 @@ export class LiveSession {
   private themRec!: SegmentRecorder;
   private micRec: SegmentRecorder | null = null;
   private recorders: SegmentRecorder[] = [];
+  private streaming = false; // Deepgram live transcription instead of per-sentence clips
+  private transcribers: Partial<Record<Speaker, LiveTranscriber>> = {};
+  private openEntry: Partial<Record<Speaker, LiveEntry>> = {};
   private prepared: PrepQuestion[] = [];
   private pendingJobs = new Set<Promise<void>>();
   private inflight = new Set<string>();
@@ -74,6 +79,9 @@ export class LiveSession {
     const s = new LiveSession(ctx, deps, resume);
     const pack = ctx.prepId ? await api.invoke('prep:get', ctx.prepId).catch(() => null) : null;
     s.prepared = (pack?.questions ?? []).filter((x) => x.approved && x.answer);
+    const info = await api.invoke('connection:describe');
+    s.conn = { provider: info.ai.label, model: info.ai.model };
+    s.streaming = !!info.stt.streaming;
     s.themRec = new SegmentRecorder(themStream, s.recorderOpts('them'));
     s.recorders.push(s.themRec);
     if (micStream && ctx.transcribeMe) {
@@ -81,9 +89,19 @@ export class LiveSession {
       s.recorders.push(s.micRec);
     } else micStream?.getTracks().forEach((t) => t.stop());
     s.subscribeStreams();
+    if (s.streaming) {
+      // Live word-by-word transcription; the local recorders still provide levels and voice detection.
+      s.transcribers.them = s.makeTranscriber('them', themStream);
+      if (s.micRec && micStream) s.transcribers.me = s.makeTranscriber('me', micStream);
+      try {
+        await Promise.all(Object.values(s.transcribers).map((t) => t.start()));
+      } catch (e) {
+        s.recorders.forEach((r) => r.stop());
+        Object.values(s.transcribers).forEach((t) => t.stop());
+        throw new Error('Could not start live transcription: ' + errMsg(e));
+      }
+    }
     await Promise.all(s.recorders.map((r) => r.start()));
-    const info = await api.invoke('connection:describe');
-    s.conn = { provider: info.ai.label, model: info.ai.model };
     const mode = await api.invoke('window:mode', 'live');
     if (resume) deps.notify('Session resumed. Recording again.');
     // Crash safety: write the session to disk every few seconds while anything changed.
@@ -96,7 +114,7 @@ export class LiveSession {
       deps.notify(`No sound from the other person yet. Check "Their audio" (${ctx.themSource === 'system' ? 'system audio' : 'selected input'}) and your call's speaker output.`, true);
     }, 45000);
     s.timers.push(watchdog);
-    logInfo(`live session ${resume ? 'resumed' : 'started'} · mic ${s.micRec ? 'on' : 'off'} · ${s.prepared.length} prepared answers`);
+    logInfo(`live session ${resume ? 'resumed' : 'started'} · mic ${s.micRec ? 'on' : 'off'} · ${s.prepared.length} prepared answers · ${s.streaming ? 'live streaming' : 'per-sentence'} transcription`);
     s.publish();
     return { session: s, failedHotkeys: mode.failedHotkeys ?? [] };
   }
@@ -115,6 +133,7 @@ export class LiveSession {
   private recorderOpts(label: Speaker) {
     return {
       label,
+      record: !this.streaming,
       onSegment: (blob: Blob, who: Speaker, info: SegmentInfo) => this.onSegment(blob, who, info),
       onEnded: (who: Speaker, why?: 'muted') => this.onEnded(who, why),
       onLevel: (v: number) => {
@@ -123,6 +142,39 @@ export class LiveSession {
       },
     };
   }
+
+  // ---------- live streaming transcription ----------
+  private makeTranscriber(speaker: Speaker, stream: MediaStream): LiveTranscriber {
+    return new LiveTranscriber(speaker, stream, this.ctx.language, {
+      onPartial: (text, perfStart) => {
+        if (this.ended) return;
+        let e = this.openEntry[speaker];
+        if (!e) {
+          e = { id: uid(), speaker, text, t: Date.now() - this.startedAt, pending: false, partial: true, start: perfStart };
+          this.openEntry[speaker] = e;
+          this.transcript.push(e);
+        }
+        e.text = text;
+        this.caption(speaker, text, false);
+        this.publish();
+      },
+      onUtterance: (text, perfStart, perfEnd) => {
+        if (this.ended) return;
+        let e = this.openEntry[speaker];
+        delete this.openEntry[speaker];
+        if (!e) { e = { id: uid(), speaker, text, t: Date.now() - this.startedAt, pending: false }; this.transcript.push(e); }
+        Object.assign(e, { text, partial: false, start: perfStart, end: perfEnd, t: Date.now() - this.startedAt });
+        if (Q.isLikelyHallucination(text)) this.remove(e);
+        else { this.caption(speaker, text, true); this.onUtterance(e); }
+        this.dirty = true;
+        this.publish();
+      },
+      onProblem: (m) => this.deps.notify(m, !/reconnected/i.test(m)),
+    });
+  }
+
+  /** Live caption line on the answer panel (shown only if enabled in Settings). */
+  private caption(speaker: Speaker, text: string, final: boolean) { api.send('overlay:caption', { speaker, text, final }); }
 
   // ---------- transcription ----------
   private transcriptPrompt() {
@@ -142,7 +194,7 @@ export class LiveSession {
         if (this.ended) return;
         entry.pending = false;
         if (Q.isLikelyHallucination(text)) this.remove(entry);
-        else { entry.text = text; this.onUtterance(entry); }
+        else { entry.text = text; this.caption(speaker, text, true); this.onUtterance(entry); }
         this.dirty = true;
       } catch (e) {
         if (this.ended) return;
@@ -177,7 +229,7 @@ export class LiveSession {
     let newer: LiveEntry | null = null;
     for (let i = this.transcript.length - 1; i >= 0; i--) {
       const e = this.transcript[i];
-      if (!e.text) continue;
+      if (!e.text || e.partial) continue;
       if (e.answered) break;
       if (e.speaker === 'me') { if (Q.wordCount(e.text) >= 3) break; continue; }
       if (newer && newer.t - e.t > 8000) break;
@@ -208,11 +260,11 @@ export class LiveSession {
     if (this.autoTimer) return;
     const since = Date.now();
     const check = () => {
-      if (this.ended) return;
+      if (this.ended || this.ending) { this.autoTimer = null; return; }
       const text = this.pendingThemText();
       // Trailing off ("tell me about...") -> give them up to 2.5 s of silence to finish the sentence.
       const unfinished = Q.looksIncomplete(text) && this.themRec.quietMs() < 2500;
-      const busy = this.themRec.isSpeaking() || this.pendingJobs.size > 0 || unfinished;
+      const busy = this.themRec.isSpeaking() || this.pendingJobs.size > 0 || !!this.openEntry.them || unfinished;
       if (busy && Date.now() - since < 8000) { this.autoTimer = setTimeout(check, 200); return; }
       this.autoTimer = null;
       const det = Q.detectQuestion(text);
@@ -226,7 +278,7 @@ export class LiveSession {
   }
 
   // ---------- answers ----------
-  private plainTranscript() { return this.transcript.filter((e) => e.text).map(({ speaker, text }) => ({ speaker, text })); }
+  private plainTranscript() { return this.transcript.filter((e) => e.text && !e.partial).map(({ speaker, text }) => ({ speaker, text })); }
 
   private subscribeStreams() {
     const find = (reqId: string) => this.answers.find((a) => a.reqId === reqId);
@@ -300,7 +352,10 @@ export class LiveSession {
   async manualAnswer() {
     if (this.ended) return;
     this.recorders.forEach((r) => r.flush()); // close any utterance in progress
+    Object.values(this.transcribers).forEach((t) => t.finalize());
     await new Promise((r) => setTimeout(r, 60));
+    // Streaming: give the service a moment to return the final words of the sentence in progress.
+    for (let i = 0; i < 15 && this.openEntry.them; i++) await new Promise((r) => setTimeout(r, 100));
     await Promise.race([Promise.all([...this.pendingJobs]), new Promise((r) => setTimeout(r, 5000))]);
     if (this.autoTimer) { clearTimeout(this.autoTimer); this.autoTimer = null; }
     let q = this.pendingThemText();
@@ -328,7 +383,7 @@ export class LiveSession {
       id: this.id, title: [this.ctx.company, this.ctx.role].filter(Boolean).join(' · ') || 'Untitled session',
       company: this.ctx.company, role: this.ctx.role, mode: this.ctx.mode, language: this.ctx.language, prepId: this.ctx.prepId || '',
       provider: this.conn.provider, model: this.conn.model, startedAt: this.startedAt, ctx: this.ctx,
-      transcript: this.transcript.filter((e) => e.text).map(({ speaker, text, t }) => ({ speaker, text, t })),
+      transcript: this.transcript.filter((e) => e.text && !e.partial).map(({ speaker, text, t }) => ({ speaker, text, t })),
       answers: this.records.map(({ question, source, t, answer, latencyMs, preparedId }) => ({ question, source, t, answer, latencyMs, preparedId })),
     };
   }
@@ -367,6 +422,7 @@ export class LiveSession {
           : await getMicStream(micSource).catch(() => getMicStream('')); // device gone -> default mic
         if (this.ended) { stream.getTracks().forEach((t) => t.stop()); break; }
         await rec.swap(stream);
+        await this.transcribers[who]?.restart(stream);
         this.deps.notify(`${what} reconnected.`);
         logInfo(`${who} audio reconnected after ${attempt + 1} attempt(s)`);
         rec.reconnecting = false;
@@ -394,7 +450,8 @@ export class LiveSession {
     this.timers.forEach(clearInterval);
     if (this.autoTimer) clearTimeout(this.autoTimer);
     this.recorders.forEach((r) => r.stop());
-    await new Promise((r) => setTimeout(r, 120));
+    Object.values(this.transcribers).forEach((t) => t.stop());
+    await new Promise((r) => setTimeout(r, this.streaming ? 1300 : 120));
     await Promise.race([Promise.all([...this.pendingJobs]), new Promise((r) => setTimeout(r, 15000))]);
     this.inflight.forEach((id) => void api.invoke('llm:cancel', id));
     this.ended = true;

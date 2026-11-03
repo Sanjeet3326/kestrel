@@ -61,6 +61,7 @@ export interface Invokes {
   'diagnostics:get': { args: []; result: string };
   'diagnostics:openLogs': { args: []; result: void };
   'crash:status': { args: []; result: { available: boolean; enabled: boolean; active: boolean } };
+  'stt:open': { args: [a: { streamId: string; language?: string }]; result: boolean };
   /** Automated tests only: the WAV fixture played as the microphone where Chromium can't (macOS). */
   'e2e:fixture': { args: []; result: ArrayBuffer };
 }
@@ -74,12 +75,22 @@ export interface Sends {
   'overlay:arrange': boolean;
   'overlay:compact': boolean;
   'log': { level: LogLevel; message: string; stack?: string };
+  'stt:audio': { streamId: string; data: ArrayBuffer };
+  'stt:finalize': { streamId: string };
+  'stt:close': { streamId: string };
+  'overlay:caption': Caption;
 }
 
 export interface LlmDone { reqId: string; text?: string; aborted?: boolean; prepared?: boolean; firstTokenMs: number | null; totalMs: number }
 export interface OverlayConfig { fontSize: number; compact: boolean; keys: Record<string, string>; greet: boolean }
 
+export interface Caption { speaker: 'me' | 'them'; text: string; final: boolean }
+
 export interface Events {
+  'stt:result': { streamId: string; text: string; isFinal: boolean; speechFinal: boolean; start: number; end: number };
+  'stt:utteranceEnd': { streamId: string };
+  'stt:closed': { streamId: string; error?: string };
+  'ov:caption': Caption;
   'llm:delta': { reqId: string; text: string };
   'llm:done': LlmDone;
   'llm:error': { reqId: string; message: string };
