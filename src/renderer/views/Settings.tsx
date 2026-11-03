@@ -5,7 +5,7 @@ import { api, errMsg, isMac } from '../lib/api';
 import { useApp } from '../context';
 import { Select, Spinner } from '../components/ui';
 
-type Form = Pick<Settings, 'aiName' | 'aiKey' | 'aiModel' | 'aiBaseUrl' | 'sttSameAsAi' | 'sttName' | 'sttKey' | 'sttModel' | 'sttBaseUrl' | 'overlayFontSize' | 'overlayOpacity' | 'effort' | 'crashReports'>;
+type Form = Pick<Settings, 'aiName' | 'aiKey' | 'aiModel' | 'aiBaseUrl' | 'sttSameAsAi' | 'sttName' | 'sttKey' | 'sttModel' | 'sttBaseUrl' | 'overlayFontSize' | 'overlayOpacity' | 'effort' | 'crashReports' | 'overlayCaptions'>;
 
 export function SettingsView() {
   const { settings, saveSettings, toast, go } = useApp();
@@ -83,18 +83,22 @@ export function SettingsView() {
 
       <h2>Transcription (speech to text)</h2>
       <label className="check"><input type="checkbox" id="tSame" checked={f.sttSameAsAi} onChange={(e) => set('sttSameAsAi', e.target.checked)} /> Use the same API as above (works for OpenAI and Groq)</label>
+      <p className="muted" style={{ fontSize: 12, margin: '6px 0 0' }}>
+        For <b>word-by-word live transcription</b>, untick this and enter <code>deepgram</code> as the API name with your Deepgram key
+        (model blank = nova-3). Groq and OpenAI transcribe sentence by sentence instead.
+      </p>
       {!f.sttSameAsAi && (
         <div className="grid" style={{ marginTop: 10 }}>
-          <label>API name<input id="tName" value={f.sttName} onChange={(e) => set('sttName', e.target.value)} placeholder="e.g. openai, groq" /></label>
+          <label>API name<input id="tName" value={f.sttName} onChange={(e) => set('sttName', e.target.value)} placeholder="e.g. deepgram, groq, openai" /></label>
           <label>API key<input id="tKey" type="password" autoComplete="off" value={f.sttKey} onChange={(e) => set('sttKey', e.target.value)} /></label>
-          <label>Model <span className="muted">(blank = default)</span><input id="tModel" value={f.sttModel} onChange={(e) => set('sttModel', e.target.value)} placeholder="e.g. gpt-4o-transcribe, whisper-large-v3-turbo" /></label>
+          <label>Model <span className="muted">(blank = default)</span><input id="tModel" value={f.sttModel} onChange={(e) => set('sttModel', e.target.value)} placeholder="e.g. nova-3, whisper-large-v3-turbo, gpt-4o-transcribe" /></label>
           <label>Base URL <span className="muted">(optional)</span><input id="tUrl" value={f.sttBaseUrl} onChange={(e) => set('sttBaseUrl', e.target.value)} placeholder="https://api.example.com/v1" /></label>
         </div>
       )}
       {info && (
         <p className="muted" id="connInfo" style={{ fontSize: 12 }}>
           Answers: {info.ai.ok ? `${info.ai.label} · ${info.ai.model}${info.ai.baseUrl ? ' · ' + info.ai.baseUrl : ''}` : <span style={{ color: 'var(--bad)' }}>{info.ai.error}</span>}<br />
-          Transcription: {info.stt.ok ? `${info.stt.label} · ${info.stt.model} · ${info.stt.baseUrl}` : <span style={{ color: 'var(--bad)' }}>{info.stt.error}</span>}
+          Transcription: {info.stt.ok ? `${info.stt.label} · ${info.stt.model}${info.stt.baseUrl ? ' · ' + info.stt.baseUrl : ''} · ${info.stt.streaming ? 'live, word by word' : 'sentence by sentence'}` : <span style={{ color: 'var(--bad)' }}>{info.stt.error}</span>}
         </p>
       )}
 
@@ -102,6 +106,7 @@ export function SettingsView() {
       <div className="grid">
         <label>Text size <input type="range" min={13} max={30} step={1} value={f.overlayFontSize} onChange={(e) => set('overlayFontSize', Number(e.target.value))} /></label>
         <label>Opacity <input type="range" min={0.4} max={1} step={0.02} value={f.overlayOpacity} onChange={(e) => set('overlayOpacity', Number(e.target.value))} /></label>
+        <label className="check" style={{ alignSelf: 'end' }}><input type="checkbox" id="captions" checked={f.overlayCaptions} onChange={(e) => set('overlayCaptions', e.target.checked)} /> Show live captions under the answer</label>
         <label>Speed vs. depth (Claude models)<Select value={f.effort} onChange={(v) => set('effort', v as Form['effort'])} options={[['low', 'Fastest'], ['medium', 'Balanced'], ['high', 'Most thorough']]} /></label>
       </div>
 

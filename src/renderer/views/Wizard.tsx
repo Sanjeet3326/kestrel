@@ -11,7 +11,7 @@ import { ProfileFields } from './Profile';
 // Shortcuts that only fill the text fields; any other API can still be typed in.
 const QUICK: [string, string, string][] = [
   ['OpenAI', 'openai', 'gpt-5'], ['Claude', 'claude', 'claude-opus-5-5'], ['Gemini', 'gemini', 'gemini-2.5-flash'],
-  ['Groq', 'groq', 'llama-3.3-70b-versatile'], ['DeepSeek', 'deepseek', 'deepseek-chat'], ['OpenRouter', 'openrouter', 'anthropic/claude-opus-5-5'],
+  ['Groq', 'groq', 'openai/gpt-oss-120b'], ['DeepSeek', 'deepseek', 'deepseek-chat'], ['OpenRouter', 'openrouter', 'anthropic/claude-opus-5-5'],
 ];
 const STEPS = ['AI service', 'Transcription', 'Audio check', 'Your resume', 'Ready'];
 
@@ -129,11 +129,12 @@ export function Wizard() {
         <h1>Transcription: turning speech into text</h1>
         {conn && (sameWorks
           ? <div className="okbox">✓ <b>{conn.stt.label}</b> can also transcribe speech (model <code>{conn.stt.model}</code>). Nothing else to do.</div>
-          : <div className="notice">{conn.ai.label || 'Your AI service'} can't transcribe audio. Add a service that can, for example <b>OpenAI</b> (model <code>gpt-4o-transcribe</code>) or <b>Groq</b> (<code>whisper-large-v3-turbo</code>, fast and cheap).</div>)}
+          : <div className="notice">{conn.ai.label || 'Your AI service'} can't transcribe audio. Add a service that can, for example <b>Groq</b> (free tier) or <b>OpenAI</b>.</div>)}
+        <p className="muted" style={{ fontSize: 13 }}>Want words to appear <b>live as people speak</b>? Tick the box below and enter <code>deepgram</code> with your Deepgram key (new accounts get free credit). Groq and OpenAI work sentence by sentence.</p>
         <label className="check" style={{ margin: '12px 0' }}><input type="checkbox" id="tSep" checked={separate} onChange={(e) => setSeparate(e.target.checked)} /> Use a different service for transcription</label>
         {separate && (
           <div className="grid" id="tFields">
-            <label>API name<input id="tName" value={s.sttName} placeholder="openai or groq" onChange={(e) => setField({ sttName: e.target.value })} /></label>
+            <label>API name<input id="tName" value={s.sttName} placeholder="deepgram, groq or openai" onChange={(e) => setField({ sttName: e.target.value })} /></label>
             <label>API key<input id="tKey" type="password" autoComplete="off" value={s.sttKey} onChange={(e) => setField({ sttKey: e.target.value })} /></label>
             <label>Model <span className="muted">(blank = default)</span><input id="tModel" value={s.sttModel} onChange={(e) => setField({ sttModel: e.target.value })} /></label>
             <label>Base URL <span className="muted">(optional)</span><input id="tUrl" value={s.sttBaseUrl} onChange={(e) => setField({ sttBaseUrl: e.target.value })} /></label>

@@ -8,6 +8,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { createStore, type Store } from './store';
 import { resolveConnection, type Connection } from './llm';
+import { DEEPGRAM_DEFAULT_MODEL, DeepgramStream, listenUrl, transcribeDeepgram } from './deepgram';
 import { ai, fakes } from './ai';
 import * as prompts from './prompts';
 import { readResume } from './resume';
@@ -273,8 +274,13 @@ function startLiveMode() {
   return { failedHotkeys: failed };
 }
 
+// ---------- live streaming transcription (Deepgram) ----------
+const sttStreams = new Map<string, DeepgramStream>();
+function closeAllStreams() { sttStreams.forEach((s) => s.close()); sttStreams.clear(); }
+
 function endLiveMode() {
   if (liveSession) log.info('live session ended');
+  closeAllStreams();
   liveSession = false;
   unregisterSessionHotkeys();
   closeOverlay();
@@ -283,14 +289,25 @@ function endLiveMode() {
 // ---------- AI connections (all typed in by the user) ----------
 function aiConn(): Connection {
   const s = store.getSettings();
+  if (isDeepgram(s.aiName, s.aiBaseUrl)) throw new Error('Deepgram only transcribes speech. For answers, enter another service (e.g. groq) and put Deepgram under Transcription.');
   return resolveConnection({ name: s.aiName, apiKey: s.aiKey, model: s.aiModel, baseUrl: s.aiBaseUrl });
 }
 
-function sttConn(): Connection {
+const isDeepgram = (name?: string, baseUrl?: string) => /deepgram/i.test(name ?? '') || /deepgram\.com/i.test(baseUrl ?? '');
+
+/** Deepgram: live word-by-word transcription (and one-shot clips). Transcription only, never answers. */
+interface DeepgramConn { kind: 'deepgram'; label: string; apiKey: string; model: string; baseUrl?: string; streaming: true }
+type SttConn = (Connection & { streaming?: false }) | DeepgramConn;
+
+function sttConn(): SttConn {
   const s = store.getSettings();
   const src = s.sttSameAsAi
     ? { name: s.aiName, apiKey: s.aiKey, baseUrl: s.aiBaseUrl, model: '' }
     : { name: s.sttName, apiKey: s.sttKey, baseUrl: s.sttBaseUrl, model: s.sttModel };
+  if (isDeepgram(src.name, src.baseUrl)) {
+    if (!src.apiKey.trim()) throw new Error('Add your Deepgram API key in Settings → Transcription.');
+    return { kind: 'deepgram', label: 'deepgram', apiKey: src.apiKey.trim(), model: src.model.trim() || DEEPGRAM_DEFAULT_MODEL, baseUrl: src.baseUrl.trim() || undefined, streaming: true };
+  }
   const c = resolveConnection({ ...src, model: src.model || 'auto' });
   if (c.kind !== 'openai') {
     throw new Error(`"${c.label}" can't transcribe audio. In Settings → Transcription, enter an API that can (for example OpenAI or Groq).`);
@@ -398,7 +415,7 @@ function ipc() {
   handle('connection:describe', () => {
     const out: Invokes['connection:describe']['result'] = { ai: { ok: false }, stt: { ok: false } };
     try { const c = aiConn(); out.ai = { ok: true, label: c.label, model: c.model, kind: c.kind, baseUrl: c.baseUrl }; } catch (e) { out.ai = { ok: false, error: (e as Error).message }; }
-    try { const c = sttConn(); out.stt = { ok: true, label: c.label, model: c.model, baseUrl: c.baseUrl }; } catch (e) { out.stt = { ok: false, error: (e as Error).message }; }
+    try { const c = sttConn(); out.stt = { ok: true, label: c.label, model: c.model, baseUrl: c.baseUrl, streaming: !!c.streaming }; } catch (e) { out.stt = { ok: false, error: (e as Error).message }; }
     return out;
   });
   handle('connection:test', async () => {
@@ -435,8 +452,36 @@ function ipc() {
   handle('audio:transcribe', async (_e, { audio, mimeType, language, prompt }) => {
     const p = store.getProfile();
     const vocabulary = [p.skills, p.headline].filter(Boolean).join(', ').replace(/\s+/g, ' ');
-    return ai.transcribe({ audio: Buffer.from(audio), conn: sttConn(), mimeType, language, prompt, vocabulary });
+    const conn = sttConn();
+    if (conn.kind === 'deepgram') return transcribeDeepgram({ audio: Buffer.from(audio), conn, mimeType, language, vocabulary });
+    return ai.transcribe({ audio: Buffer.from(audio), conn, mimeType, language, prompt, vocabulary });
   });
+
+  // Live streams: the UI sends webm/opus chunks from MediaRecorder; results stream back as stt:* events.
+  handle('stt:open', async (e, { streamId, language }) => {
+    const conn = sttConn();
+    if (conn.kind !== 'deepgram') throw new Error('Live streaming needs Deepgram as the transcription service.');
+    const p = store.getProfile();
+    const vocabulary = [p.skills].filter(Boolean).join(', ');
+    const wc = e.sender;
+    sttStreams.get(streamId)?.close();
+    const stream = new DeepgramStream(listenUrl(conn, { live: true, language, vocabulary }), conn.apiKey, {
+      onResult: (r) => emit(wc, 'stt:result', { streamId, ...r }),
+      onUtteranceEnd: () => emit(wc, 'stt:utteranceEnd', { streamId }),
+      onClose: (error) => {
+        if (sttStreams.get(streamId) === stream) sttStreams.delete(streamId);
+        if (error) log.warn(`deepgram stream closed: ${error}`);
+        emit(wc, 'stt:closed', { streamId, error });
+      },
+    });
+    sttStreams.set(streamId, stream);
+    await stream.ready();
+    log.info(`deepgram stream open · ${conn.model} · language ${language || 'auto'}`);
+    return true;
+  });
+  listen('stt:audio', ({ streamId, data }) => sttStreams.get(streamId)?.send(Buffer.from(data)));
+  listen('stt:finalize', ({ streamId }) => sttStreams.get(streamId)?.finalize());
+  listen('stt:close', ({ streamId }) => { sttStreams.get(streamId)?.close(); sttStreams.delete(streamId); });
 
   handle('answer:start', (_e, { reqId, ctx, question, transcript, label }) => streamToRenderer(reqId, label ?? question, {
     conn: aiConn(), effort: store.getSettings().effort,
@@ -544,6 +589,7 @@ function ipc() {
     win?.focus();
     return {};
   });
+  listen('overlay:caption', (c) => { if (store.getSettings().overlayCaptions !== false) toOverlay('ov:caption', c); });
   handle('overlay:notice', (_e, { text, isError }) => {
     fakes?.notices.push(text);
     if (isError) log.warn(`notice: ${text}`);

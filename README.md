@@ -11,6 +11,7 @@ and your own instructions. After the call it writes notes, action items and feed
 | Any AI API | Type the API name, key and model in Settings (no dropdowns). Built-in names: openai, anthropic/claude, google/gemini, groq, deepseek, openrouter, mistral, together, xai/grok, perplexity, fireworks, ollama, lm studio. Any other OpenAI-compatible API works if you add its base URL. Transcription can use the same API (OpenAI/Groq) or a separate one |
 | Audio capture | **Them**: system audio (Windows loopback, macOS system picker) or any input device (BlackHole, PulseAudio "Monitor of…", Google Voice in a browser). **Me**: microphone with echo cancellation |
 | Live pipeline | Voice-activity segmentation → speech-to-text (OpenAI `gpt-4o-transcribe`) → question detection → prompt assembly (context + resume + instructions + transcript tail) → streamed answer, typically a few seconds after the speaker stops |
+| Live transcription | **Deepgram**: words appear as people speak (live captions under the answer), and each sentence is finalised the moment the speaker stops. Set Transcription to `deepgram` with your key (model blank = `nova-3`). Groq, OpenAI and any OpenAI-compatible service transcribe sentence by sentence instead. Captions can be switched off in Settings → Answer panel |
 | Answers-only mode | When a session starts the app hides. Only the answer text shows, dropping down from the top of the screen in a click-through panel that never takes focus. Text size and opacity are adjustable |
 | Interview prep pack | Paste a job description: Kestrel predicts the 20–30 most likely questions and drafts answers from your resume and stories. You edit and approve them. Live, an approved answer appears **instantly** (no AI call) when its question is asked. Pick a pack on the New session page |
 | Story bank | Your experiences as STAR stories (Situation, Task, Action, Result), drafted from your resume with `[add: …]` placeholders instead of invented facts. Only **approved** stories are used in live answers |
@@ -40,7 +41,7 @@ npm run dev
 ## How voice capture works (and how to get the best accuracy)
 1. **Two separate streams.** "Them" is the call audio, captured raw with no processing so voices aren't distorted. "Me" is your mic, with echo cancellation, noise suppression and auto-gain.
 2. **Voice detection** (`src/shared/vad.ts`) checks the level 20×/second against an **adaptive noise floor**, so quiet speakers and noisy rooms both work and constant fan/hum is ignored. Single clicks and key taps don't count as speech. An utterance ends after a 0.8 s pause. Long monologues are split at a breath after 20 s (hard limit 30 s), never mid-word unless forced.
-3. **Transcription** sends each utterance as compressed audio to your speech-to-text API. It passes a hint made of your **profile skills** (so jargon like "Kubernetes" or "rate limiter" is spelled right) plus the recent conversation. 20 s timeout with automatic retries.
+3. **Transcription.** *Deepgram:* audio streams continuously over a secure WebSocket held by the app's main process, so your key never reaches the UI. Interim words show as live captions, and sentences close on Deepgram's end-of-speech signal. *Other services:* each utterance is sent as compressed audio to your speech-to-text API. It passes a hint made of your **profile skills** (so jargon like "Kubernetes" or "rate limiter" is spelled right) plus the recent conversation. 20 s timeout with automatic retries.
 4. **Clean-up.** Drops known speech-to-text junk ("Thank you.", looping repeats) and **echo** (your mic hearing their voice), detected by timing and wording together.
 5. **End-of-turn detection.** Before auto-answering, waits until they've actually stopped talking. If a sentence trails off ("So, tell me about…") it gives them up to 2.5 s to finish, then answers the whole question once. Filler like "Okay, great." doesn't trigger answers.
 6. **Warnings** appear on the answer panel if their audio stops, your mic disconnects, nothing is heard from them for 45 s, or echo is detected.
@@ -73,13 +74,13 @@ Installers land in `release/`. They are unsigned: Windows shows an "unknown publ
 ## Project layout
 ```
 src/main/       Electron main process (TypeScript): main.ts (windows, overlay, hotkeys, IPC), llm.ts (any AI API),
-                transcribe.ts, prompts.ts, store.ts (encrypted settings, sessions, prep, stories), logger.ts, crash.ts,
+                transcribe.ts, deepgram.ts (live streaming), prompts.ts, store.ts (encrypted settings, sessions, prep, stories), logger.ts, crash.ts,
                 ai.ts + fakes.ts (provider seam; deterministic fakes for tests)
 src/preload/    preload.ts: the only bridge between the sandboxed UI and the main process
 src/shared/     Framework-free logic shared by both sides: ipc.ts (typed contract), types.ts, question.ts,
-                vad.ts (voice detection), hotkeys.ts, markdown.ts, ats.ts
+                vad.ts (voice detection), stream.ts (live results -> sentences), hotkeys.ts, markdown.ts, ats.ts
 src/renderer/   React UI (Vite): App.tsx, views/ (screens), components/, overlay/ (answer panel),
-                lib/live.ts (live-session engine), lib/audio.ts (capture + segmentation)
+                lib/live.ts (live-session engine), lib/audio.ts (capture + segmentation), lib/streaming.ts (live transcription)
 test/           Unit tests (Vitest)        e2e/  End-to-end test (Playwright) + audio fixture
 .github/        CI workflows
 ```
@@ -92,3 +93,4 @@ Tell other participants when you transcribe a call. Don't use Kestrel where assi
 ![Setup wizard](docs/screenshots/setup-wizard.png)
 ![Prep pack review](docs/screenshots/prep-pack.png)
 ![Story bank, hotkeys, crash recovery, movable answer panel](docs/screenshots/stories-hotkeys-recovery-panel.png)
+![Live captions while they speak, then your prepared answer](docs/screenshots/live-captions.png)

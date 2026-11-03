@@ -18,7 +18,7 @@ export const KNOWN: Known[] = [
   { match: ['anthropic', 'claude'], kind: 'anthropic', model: 'claude-opus-5-5' },
   { match: ['google', 'gemini'], kind: 'google', model: 'gemini-2.5-flash' },
   { match: ['openai', 'chatgpt', 'gpt'], kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5', stt: 'gpt-4o-transcribe' },
-  { match: ['groq'], kind: 'openai', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', stt: 'whisper-large-v3-turbo' },
+  { match: ['groq'], kind: 'openai', baseUrl: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b', stt: 'whisper-large-v3-turbo' },
   { match: ['deepseek'], kind: 'openai', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
   { match: ['openrouter'], kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', model: 'anthropic/claude-opus-5-5' },
   { match: ['mistral'], kind: 'openai', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-large-latest' },
@@ -58,7 +58,7 @@ export function resolveConnection(c: { name?: string; apiKey?: string; model?: s
     else kind = 'openai';
   }
   const model = String(c.model || '').trim() || known?.model || '';
-  if (!model) throw new Error('Type a model name in Settings (e.g. gpt-5, claude-opus-5-5, llama-3.3-70b-versatile).');
+  if (!model) throw new Error('Type a model name in Settings (e.g. gpt-5, claude-opus-5-5, openai/gpt-oss-120b).');
   if (!apiKey && !known?.keyless) throw new Error('Add your API key in Settings.');
   return {
     kind, apiKey: apiKey || 'not-needed', model,

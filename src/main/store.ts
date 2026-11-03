@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS: Omit<Settings, 'onboarded'> & { onboarded?: boole
   overlayOpacity: 0.92,
   overlayFontSize: 18,
   overlayCompact: false,
+  overlayCaptions: true, // live captions line on the answer panel
   overlayLayouts: {}, // per-monitor answer-panel position/size, relative to that monitor's work area
   hotkeys: {}, // overrides of src/shared/hotkeys.ts DEFAULTS
   onboarded: undefined, // first-run wizard finished (existing installs with a key count as onboarded)

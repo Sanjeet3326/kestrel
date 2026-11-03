@@ -125,7 +125,7 @@ test('full journey', async () => {
     await expect(page.locator('#sidebar')).toBeHidden();
     await page.click('#wNext');
     await page.click('.chip[data-n="groq"]');
-    await expect(page.locator('#aModel')).toHaveValue('llama-3.3-70b-versatile');
+    await expect(page.locator('#aModel')).toHaveValue('openai/gpt-oss-120b');
     await page.fill('#aKey', 'gsk_test');
     await page.click('#aTest');
     await expect(page.locator('#aMsg')).toContainText('Connected');

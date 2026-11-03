@@ -14,6 +14,7 @@ export interface Settings {
   overlayOpacity: number;
   overlayFontSize: number;
   overlayCompact: boolean;
+  overlayCaptions: boolean;
   overlayLayouts: Record<string, OverlayLayout>;
   hotkeys: Partial<Record<HotkeyAction, string>>;
   onboarded: boolean;
@@ -56,7 +57,7 @@ export interface SessionRow {
   status: 'live' | 'done'; summary: string; lines: number;
 }
 
-export interface ConnectionStatus { ok: boolean; label?: string; model?: string; kind?: string; baseUrl?: string; error?: string }
+export interface ConnectionStatus { ok: boolean; label?: string; model?: string; kind?: string; baseUrl?: string; error?: string; streaming?: boolean }
 export interface ConnectionInfo { ai: ConnectionStatus; stt: ConnectionStatus }
 
 export interface MockFeedback { score: number; strengths: string[]; improvements: string[]; betterAnswer: string }

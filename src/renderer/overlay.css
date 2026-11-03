@@ -66,3 +66,11 @@ body.arranging .panel { animation: none; }
 body.compact { --fs: calc(var(--base-fs, 18px) * .8); }
 body.compact .q { display: none; }
 body.compact .panel { padding: 8px 14px 8px; }
+
+/* Live caption: what's being said right now (streams word by word with Deepgram). */
+#caption { margin-top: 6px; max-width: 96%; padding: 4px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line);
+  font-size: calc(var(--fs) * .7); color: var(--muted); line-height: 1.35; z-index: 5; pointer-events: none; }
+#caption b { color: #b69cff; font-weight: 600; font-size: .85em; text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; }
+#caption.live { font-style: italic; }
+#caption.final { color: var(--text); }
+body.compact #caption { font-size: calc(var(--fs) * .65); }

@@ -6,6 +6,7 @@ import { Markdown } from '../components/ui';
 
 interface Ans { reqId: string; label: string; text: string; done: boolean; error?: string; meta?: string; prepared?: boolean }
 interface Notice { text: string; isError: boolean; id: number }
+interface CaptionState { speaker: 'me' | 'them'; text: string; final: boolean; at: number }
 
 const SAMPLE: Ans = {
   reqId: 'sample', label: 'Example question: Tell me about yourself', done: true,
@@ -20,6 +21,7 @@ export function Overlay() {
   const [compact, setCompact] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [more, setMore] = useState(false);
+  const [caption, setCaption] = useState<CaptionState | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const count = useRef(0);
@@ -55,6 +57,7 @@ export function Overlay() {
       api.on('ov:notice', ({ text, isError }) => showNotice(text, isError)),
       api.on('ov:arrange', (on) => { setArranging(on); if (!on) showNotice('Panel position saved for this screen', false, 2000); }),
       api.on('ov:compact', setCompact),
+      api.on('ov:caption', (c) => setCaption({ ...c, at: Date.now() })),
       api.on('ov:key', (action) => {
         const sc = scroller.current;
         const step = Math.round((sc?.clientHeight ?? 300) * 0.6);
@@ -68,6 +71,13 @@ export function Overlay() {
   }, [showNotice]);
 
   const current = answers[index] ?? (arranging ? SAMPLE : null);
+
+  // Captions fade out a few seconds after the last words.
+  useEffect(() => {
+    if (!caption) return;
+    const t = setTimeout(() => setCaption((c) => (c?.at === caption.at ? null : c)), caption.final ? 4000 : 8000);
+    return () => clearTimeout(t);
+  }, [caption]);
 
   // "N more" hint when the answer is taller than the panel.
   useEffect(() => {
@@ -146,6 +156,11 @@ export function Overlay() {
           </div>
         )}
       </div>
+      {caption && (
+        <div id="caption" className={caption.final ? 'final' : 'live'}>
+          <b>{caption.speaker === 'me' ? 'You' : 'Them'}</b> {caption.text.length > 160 ? '…' + caption.text.slice(-160) : caption.text}
+        </div>
+      )}
       <div id="notice" className={notice ? 'show' + (notice.isError ? ' error' : '') : ''}>{notice?.text}</div>
       <div id="grip" title="Drag to move"
         onMouseEnter={() => api.send('overlay:interactive', true)}

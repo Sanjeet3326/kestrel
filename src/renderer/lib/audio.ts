@@ -3,7 +3,7 @@ import { Vad, type CutEvent, type VadOptions } from '@shared/vad';
 import type { Speaker } from '@shared/types';
 import { api } from './api';
 
-const MIME = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
+export const MIME = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
 const FRAME_MS = 50;
 
 export interface SegmentInfo { reason: string; start?: number | null; end?: number }
@@ -14,6 +14,8 @@ export interface RecorderOptions {
   onLevel?(level: number, info: LevelInfo): void;
   onEnded?(label: Speaker, why?: 'muted'): void;
   vad?: Partial<VadOptions>;
+  /** false = voice detection and levels only, no utterance recording (live streaming transcription mode). */
+  record?: boolean;
 }
 
 type TaggedRecorder = MediaRecorder & { _keep?: boolean; _info?: SegmentInfo };
@@ -53,6 +55,7 @@ export class SegmentRecorder {
   }
 
   private newRecorder() {
+    if (this.o.record === false) return;
     const rec = new MediaRecorder(this.stream, { mimeType: MIME, audioBitsPerSecond: 64000 }) as TaggedRecorder;
     const chunks: Blob[] = [];
     rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
@@ -67,6 +70,7 @@ export class SegmentRecorder {
   }
 
   private cut(keep: boolean, info: SegmentInfo) {
+    if (this.o.record === false) return;
     const old = this.rec;
     if (!old) return;
     old._keep = keep;
