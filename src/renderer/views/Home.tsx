@@ -120,7 +120,8 @@ export function Home() {
         {starting && <span className="muted"><Spinner /> Connecting audio…</span>}
       </div>
       <Notice>
-        When the session starts this window hides and only answers appear at the top of your screen.{' '}
+        When the session starts this window hides and only answers appear at the top of your screen. The transcript is
+        recorded in the background; press <b>{keys.transcript}</b> to show it live in the panel (press again for answers).{' '}
         <b>{keys.answer}</b> answer now · <b>{keys.screenshot}</b> analyze screen · <b>{keys['scroll-down']}</b> scroll ·{' '}
         <b>{keys.prev}</b>/<b>{keys.next}</b> previous/next answer · <b>{keys['toggle-visibility']}</b> hide/show ·{' '}
         <b>{keys.arrange}</b> move/resize panel · <b>{keys.compact}</b> compact · <b>{keys.end}</b> end session. Change them in Settings.

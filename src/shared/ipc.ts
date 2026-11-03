@@ -56,6 +56,8 @@ export interface Invokes {
   'overlay:notice': { args: [a: { text: string; isError: boolean }]; result: void };
   'overlay:resetLayouts': { args: []; result: boolean };
   'overlay:getBounds': { args: []; result: Bounds | undefined };
+  /** The panel asks for its state once its listeners are attached (pushing on page load could arrive too early). */
+  'overlay:ready': { args: []; result: { config: OverlayConfig; transcript: TranscriptSnapshot | null; view: PanelView } };
   'permissions:check': { args: []; result: { mic: string; screen: string } };
 
   'diagnostics:get': { args: []; result: string };
@@ -79,18 +81,26 @@ export interface Sends {
   'stt:finalize': { streamId: string };
   'stt:close': { streamId: string };
   'overlay:caption': Caption;
+  'overlay:transcript': TranscriptSnapshot;
+  'overlay:view': PanelView | 'toggle';
 }
 
 export interface LlmDone { reqId: string; text?: string; aborted?: boolean; prepared?: boolean; firstTokenMs: number | null; totalMs: number }
 export interface OverlayConfig { fontSize: number; compact: boolean; keys: Record<string, string>; greet: boolean }
 
 export interface Caption { speaker: 'me' | 'them'; text: string; final: boolean }
+/** What the answer panel shows: answers (default) or the live transcript. */
+export type PanelView = 'answers' | 'transcript';
+export interface PanelLine { id: string; speaker: 'me' | 'them'; text: string; partial: boolean; pending: boolean }
+export interface TranscriptSnapshot { lines: PanelLine[] }
 
 export interface Events {
   'stt:result': { streamId: string; text: string; isFinal: boolean; speechFinal: boolean; start: number; end: number };
   'stt:utteranceEnd': { streamId: string };
   'stt:closed': { streamId: string; error?: string };
   'ov:caption': Caption;
+  'ov:transcript': TranscriptSnapshot;
+  'ov:view': PanelView;
   'llm:delta': { reqId: string; text: string };
   'llm:done': LlmDone;
   'llm:error': { reqId: string; message: string };

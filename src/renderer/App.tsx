@@ -110,7 +110,7 @@ export function App() {
           ))}
           <div className="hotkeys" id="sideHotkeys">
             <div className="muted" style={{ fontSize: 11 }}>During a session</div>
-            {([['answer', 'Answer'], ['screenshot', 'Analyze screen'], ['toggle-visibility', 'Show / hide'], ['arrange', 'Move panel'], ['end', 'End session']] as const).map(([id, l]) => (
+            {([['answer', 'Answer'], ['transcript', 'Live transcript'], ['screenshot', 'Analyze screen'], ['toggle-visibility', 'Show / hide'], ['arrange', 'Move panel'], ['end', 'End session']] as const).map(([id, l]) => (
               <div key={id}>{keys[id].split(isMac ? '' : '+').map((k, i) => <kbd key={i}>{k}</kbd>)} {l}</div>
             ))}
           </div>

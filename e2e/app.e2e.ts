@@ -195,6 +195,12 @@ test('full journey', async () => {
     await expect(ov.locator('.meta')).toContainText('prepared');
     expect(await fakes((f) => f.llmCalls.filter((c) => /outage/i.test(c.question)).length)).toBe(0); // instant, no AI call
 
+    // Live transcript view (sentence-by-sentence mode): toggle on, see what was said, toggle back.
+    await ov.evaluate(() => window.kestrel.send('overlay:view', 'toggle'));
+    await expect(ov.locator('.transcript-panel .tline.them').first()).toContainText('tell me about');
+    await ov.evaluate(() => window.kestrel.send('overlay:view', 'toggle'));
+    await expect(ov.locator('.panel .body')).toContainText('I led the recovery');
+
     await ov.evaluate(() => window.kestrel.send('overlay:arrange', true));
     await expect(ov.locator('body')).toHaveClass(/arranging/);
     await ov.evaluate(() => window.kestrel.send('overlay:setBounds', { x: 120, y: 240, width: 640, height: 320 }));
@@ -232,7 +238,12 @@ test('full journey', async () => {
     await mainJs('document.querySelector(".recover [data-act=resume]").click()');
     await expect.poll(async () => !!(await overlayInfo()) && !(await mainInfo())?.visible).toBe(true);
     await expect.poll(async () => (await overlayInfo())?.bounds).toMatchObject({ width: 640, height: 320 }); // remembered
-    await expect((await overlayPage()).locator('body')).toHaveClass(/compact/);
+    const ov2 = await overlayPage();
+    await expect(ov2.locator('body')).toHaveClass(/compact/);
+    // The transcript from before the crash is available in the transcript view after resuming.
+    await ov2.evaluate(() => window.kestrel.send('overlay:view', 'toggle'));
+    await expect(ov2.locator('.transcript-panel .tline.them').first()).toContainText('tell me about');
+    await ov2.evaluate(() => window.kestrel.send('overlay:view', 'answers'));
   });
 
   await test.step('end session', async () => {

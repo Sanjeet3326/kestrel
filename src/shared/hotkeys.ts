@@ -11,6 +11,7 @@ export const ACTIONS = [
   { id: 'next', label: 'Next answer', def: 'CommandOrControl+Shift+Right' },
   { id: 'arrange', label: 'Move / resize the answer panel', def: 'CommandOrControl+Shift+M' },
   { id: 'compact', label: 'Compact mode on / off', def: 'CommandOrControl+Shift+D' },
+  { id: 'transcript', label: 'Live transcript on / off', def: 'CommandOrControl+Shift+L' },
   { id: 'end', label: 'End session', def: 'CommandOrControl+Shift+Q' },
 ] as const;
 

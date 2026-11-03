@@ -1,6 +1,8 @@
-// Answers-only overlay. One answer at a time; each new answer drops down from the top and streams in.
-// Movable (grip or arrange mode), resizable (corner in arrange mode), compact mode; position is saved per monitor.
+// Answer panel overlay. Shows one answer at a time (each new answer drops down from the top and streams in), or, on
+// the transcript hotkey, the live transcript. Movable (grip or arrange mode), resizable (corner in arrange mode),
+// compact mode; position is saved per monitor.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import type { OverlayConfig, PanelLine, PanelView } from '@shared/ipc';
 import { api } from '../lib/api';
 import { Markdown } from '../components/ui';
 
@@ -22,7 +24,14 @@ export function Overlay() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [more, setMore] = useState(false);
   const [caption, setCaption] = useState<CaptionState | null>(null);
+  const [view, setView] = useState<PanelView>('answers');
+  const [lines, setLines] = useState<PanelLine[]>([]);
   const scroller = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<PanelView>('answers');
+  viewRef.current = view;
+  const keysRef = useRef<Record<string, string>>({});
+  keysRef.current = keys;
+  const stick = useRef(true); // transcript view follows new lines unless you scrolled up
   const dragging = useRef(false);
   const count = useRef(0);
   count.current = answers.length;
@@ -35,18 +44,23 @@ export function Overlay() {
 
   useEffect(() => {
     const upd = (reqId: string, fn: (a: Ans) => Ans) => setAnswers((list) => list.map((a) => (a.reqId === reqId ? fn(a) : a)));
+    const applyConfig = ({ fontSize, compact: c, keys: k, greet }: OverlayConfig) => {
+      setKeys(k);
+      document.documentElement.style.setProperty('--base-fs', fontSize + 'px');
+      document.documentElement.style.setProperty('--fs', fontSize + 'px');
+      setCompact(c);
+      if (greet) showNotice(`● Listening  ·  ${k.answer} answer  ·  ${k.transcript} transcript  ·  ${k.arrange} move panel  ·  ${k.end} end`, false, 7000);
+    };
     const offs = [
-      api.on('ov:config', ({ fontSize, compact: c, keys: k, greet }) => {
-        setKeys(k);
-        document.documentElement.style.setProperty('--base-fs', fontSize + 'px');
-        document.documentElement.style.setProperty('--fs', fontSize + 'px');
-        setCompact(c);
-        if (greet) showNotice(`● Listening  ·  ${k.answer} answer  ·  ${k.screenshot} screen  ·  ${k.arrange} move panel  ·  ${k.end} end`, false, 7000);
-      }),
+      api.on('ov:config', applyConfig),
       api.on('ov:start', ({ reqId, label }) => {
         setAnswers((list) => [...list, { reqId, label, text: '', done: false }].slice(-50));
         setIndex(Math.min(count.current, 49));
+        // Reading the transcript: don't yank the view away, just say an answer is ready.
+        if (viewRef.current === 'transcript') showNotice(`New answer ready  ·  ${keysRef.current.transcript ?? ''} to view`, false, 6000);
       }),
+      api.on('ov:view', (v) => { setView(v); stick.current = true; }),
+      api.on('ov:transcript', ({ lines: l }) => setLines(l)),
       api.on('ov:delta', ({ reqId, text }) => upd(reqId, (a) => ({ ...a, text: a.text + text }))),
       api.on('ov:done', ({ reqId, text, aborted, prepared, firstTokenMs }) => upd(reqId, (a) => ({
         ...a, done: true, prepared: !!prepared,
@@ -67,10 +81,23 @@ export function Overlay() {
         if (action === 'next') setIndex((i) => Math.min(count.current - 1, i + 1));
       }),
     ];
+    // Listeners are attached now: ask for the current state (settings, transcript so far, view).
+    void api.invoke('overlay:ready').then(({ config, transcript, view: v }) => {
+      applyConfig(config);
+      if (transcript) setLines(transcript.lines);
+      setView(v);
+    });
     return () => offs.forEach((off) => off());
   }, [showNotice]);
 
   const current = answers[index] ?? (arranging ? SAMPLE : null);
+  const showTranscript = view === 'transcript';
+
+  // Transcript view: stay pinned to the newest line unless you scrolled up to read.
+  useEffect(() => {
+    const sc = scroller.current;
+    if (showTranscript && sc && stick.current) sc.scrollTop = sc.scrollHeight;
+  }, [lines, showTranscript]);
 
   // Captions fade out a few seconds after the last words.
   useEffect(() => {
@@ -82,18 +109,22 @@ export function Overlay() {
   // "N more" hint when the answer is taller than the panel.
   useEffect(() => {
     const sc = scroller.current;
-    const check = () => setMore(!!sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight > 4);
+    const check = () => {
+      const below = sc ? sc.scrollHeight - sc.scrollTop - sc.clientHeight : 0;
+      setMore(below > 4);
+      stick.current = below < 40;
+    };
     check();
     const t = setTimeout(check, 400);
     sc?.addEventListener('scroll', check);
     return () => { clearTimeout(t); sc?.removeEventListener('scroll', check); };
-  }, [current?.text, current?.done, compact]);
+  }, [current?.text, current?.done, compact, lines, showTranscript]);
 
   useEffect(() => {
     document.body.classList.toggle('arranging', arranging);
     document.body.classList.toggle('compact', compact);
-    document.body.classList.toggle('empty', !current);
-  }, [arranging, compact, current]);
+    document.body.classList.toggle('empty', !current && !showTranscript);
+  }, [arranging, compact, current, showTranscript]);
 
   // ---------- drag to move / resize ----------
   function startDrag(e: RPointerEvent<HTMLElement>, mode: 'move' | 'resize') {
@@ -143,7 +174,24 @@ export function Overlay() {
         </div>
       )}
       <div id="stage">
-        {current && (
+        {showTranscript && (
+          <div key="transcript" className="panel transcript-panel">
+            <div className="q">Live transcript  ·  {keys.transcript} back to answers</div>
+            <div className="scroller" ref={scroller}>
+              {lines.length === 0 && <p className="tline idle">Listening… what's said appears here.</p>}
+              {lines.map((l) => (
+                <p key={l.id} className={`tline ${l.speaker}${l.partial ? ' partial' : ''}${l.pending ? ' pending' : ''}`}>
+                  <b>{l.speaker === 'me' ? 'You' : 'Them'}</b>{l.pending ? 'transcribing…' : l.text}
+                </p>
+              ))}
+            </div>
+            <div className="foot">
+              <span className="meta">Answers keep coming automatically</span>
+              <span className="pos">{more ? `${keys['scroll-down'] ?? ''} more` : ''}</span>
+            </div>
+          </div>
+        )}
+        {!showTranscript && current && (
           <div key={current.reqId} className={'panel' + (current.done ? '' : ' streaming')}>
             <div className="q">{current.label === 'Screen' ? 'Screen analysis' : current.label}</div>
             <div className="scroller" ref={scroller}>
@@ -156,7 +204,7 @@ export function Overlay() {
           </div>
         )}
       </div>
-      {caption && (
+      {caption && !showTranscript && (
         <div id="caption" className={caption.final ? 'final' : 'live'}>
           <b>{caption.speaker === 'me' ? 'You' : 'Them'}</b> {caption.text.length > 160 ? '…' + caption.text.slice(-160) : caption.text}
         </div>
