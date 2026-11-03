@@ -25,21 +25,21 @@ and your own instructions. After the call it writes notes, action items and feed
 | Privacy | Everything is stored locally in the app's data folder; API keys are encrypted with the OS keychain |
 
 ## Run
+Requires Node.js 22+.
 ```bash
 npm install
 npm start
 ```
-Then open **Settings**, type your API name, key and model, and click **Test connection**. If your answer API can't transcribe audio (for example Claude or Gemini), untick "Use the same API" and enter an OpenAI or Groq key for transcription. Then fill in **Profile & resume**.
+Then follow the setup wizard: type your AI service, key and model, test the connection, check your audio and add your resume.
 
-### System audio per OS
-- **Windows**: "System audio" works out of the box (WASAPI loopback).
-- **macOS 14+**: "System audio" opens the macOS picker. Choose a screen and enable audio. Or install [BlackHole](https://github.com/ExistentialAudio/BlackHole), set up a Multi-Output Device, and pick BlackHole as **Their audio**. Grant Microphone and Screen Recording permission.
-- **Linux**: pick the `Monitor of <your output>` input as **Their audio**.
-- Wear headphones if you transcribe your own mic, so their voice isn't captured twice.
+For development with hot reload of the UI:
+```bash
+npm run dev
+```
 
 ## How voice capture works (and how to get the best accuracy)
 1. **Two separate streams.** "Them" is the call audio, captured raw with no processing so voices aren't distorted. "Me" is your mic, with echo cancellation, noise suppression and auto-gain.
-2. **Voice detection** (`src/shared/vad.js`) checks the level 20×/second against an **adaptive noise floor**, so quiet speakers and noisy rooms both work and constant fan/hum is ignored. Single clicks and key taps don't count as speech. An utterance ends after a 0.8 s pause. Long monologues are split at a breath after 20 s (hard limit 30 s), never mid-word unless forced.
+2. **Voice detection** (`src/shared/vad.ts`) checks the level 20×/second against an **adaptive noise floor**, so quiet speakers and noisy rooms both work and constant fan/hum is ignored. Single clicks and key taps don't count as speech. An utterance ends after a 0.8 s pause. Long monologues are split at a breath after 20 s (hard limit 30 s), never mid-word unless forced.
 3. **Transcription** sends each utterance as compressed audio to your speech-to-text API. It passes a hint made of your **profile skills** (so jargon like "Kubernetes" or "rate limiter" is spelled right) plus the recent conversation. 20 s timeout with automatic retries.
 4. **Clean-up.** Drops known speech-to-text junk ("Thank you.", looping repeats) and **echo** (your mic hearing their voice), detected by timing and wording together.
 5. **End-of-turn detection.** Before auto-answering, waits until they've actually stopped talking. If a sentence trails off ("So, tell me about…") it gives them up to 2.5 s to finish, then answers the whole question once. Filler like "Okay, great." doesn't trigger answers.
@@ -51,21 +51,39 @@ Then open **Settings**, type your API name, key and model, and click **Test conn
 ```bash
 npm run dist
 ```
+Installers land in `release/`. They are unsigned: Windows shows an "unknown publisher" prompt and macOS needs right-click → Open the first time. Signing needs your own code-signing certificates.
 
-## Tests
-```bash
-npm test
-```
+## Quality checks
+| Command | What it does |
+|---|---|
+| `npm run lint` | ESLint (TypeScript + React hooks rules) |
+| `npm run typecheck` | Strict TypeScript for the main process, UI and tests |
+| `npm test` | Unit tests (Vitest): question detection, voice detection, echo, hotkeys, prompts, storage, logging… |
+| `npm run test:e2e` | Builds the app and drives it end to end with Playwright: setup wizard, prep pack, story bank, hotkeys, live session with a prepared answer and an AI answer, moving/compacting the panel, audio reconnect, crash and resume. AI and speech-to-text are replaced by deterministic fakes (`KESTREL_E2E=1`); audio comes from `e2e/fixtures/interviewer.wav`. On Linux without a display, prefix with `xvfb-run -a` |
 
-## Layout
+**CI (GitHub Actions)**
+- `CI`: lint, type check, unit tests and build on every push and pull request (Linux).
+- `End-to-end`: the full app test on **Windows, macOS and Linux**, plus unsigned installers. It runs on version tags (`git tag v0.2.0 && git push --tags`) or manually from the Actions tab. It isn't run on every push, because macOS minutes count 10× against a private repo's free allowance.
+
+## Logs, diagnostics and crash reports
+- **Log file:** `<user data>/logs/kestrel.log`, rotated at 2 MB with 3 files kept. It records events, timings and errors only, **never transcripts, answers or resume text**, and masks anything that looks like an API key or token. Settings → *Open log folder*.
+- **Copy diagnostics** (Settings) copies versions, OS, configuration (no secrets) and recent log lines, ready to paste into a bug report.
+- **Crash reports (Sentry) are opt-in:** off by default, switched on in Settings → *Privacy & diagnostics*, and applied after a restart. Reports carry the error and app/OS versions only. Native memory dumps, screenshots, breadcrumbs, network details and usage sessions are disabled, and messages are redacted. To enable crash reporting in your builds, create a Sentry project (type *Electron*) and set its DSN as the `KESTREL_SENTRY_DSN` environment variable when building. In CI that's a repository secret with the same name. Without a DSN the switch shows "not configured".
+
+## Project layout
 ```
-src/main/      main.js (windows, hotkeys, IPC, screenshots), llm.js (providers), transcribe.js, prompts.js, store.js, resume.js
-src/shared/    question.js (question detection, echo, prepared-answer matching), vad.js (voice detection), hotkeys.js,
-               markdown.js (safe renderer), ats.js (keyword scoring)
-src/renderer/  index.html, styles.css, audio.js (segment recorder), app.js (core, live session, settings, history),
-               prep.js (prep packs + story bank), wizard.js (first-run setup), overlay.* (answer panel)
-test/          node:test unit tests
+src/main/       Electron main process (TypeScript): main.ts (windows, overlay, hotkeys, IPC), llm.ts (any AI API),
+                transcribe.ts, prompts.ts, store.ts (encrypted settings, sessions, prep, stories), logger.ts, crash.ts,
+                ai.ts + fakes.ts (provider seam; deterministic fakes for tests)
+src/preload/    preload.ts: the only bridge between the sandboxed UI and the main process
+src/shared/     Framework-free logic shared by both sides: ipc.ts (typed contract), types.ts, question.ts,
+                vad.ts (voice detection), hotkeys.ts, markdown.ts, ats.ts
+src/renderer/   React UI (Vite): App.tsx, views/ (screens), components/, overlay/ (answer panel),
+                lib/live.ts (live-session engine), lib/audio.ts (capture + segmentation)
+test/           Unit tests (Vitest)        e2e/  End-to-end test (Playwright) + audio fixture
+.github/        CI workflows
 ```
+**Security model:** every window runs sandboxed with context isolation and no Node.js access. The UI reaches the main process only through the typed IPC contract in `src/shared/ipc.ts`. Production pages ship a strict Content-Security-Policy. API keys are encrypted with the OS keychain.
 
 ## Responsible use
 Tell other participants when you transcribe a call. Don't use Kestrel where assistance is not allowed (for example, proctored exams or interviews that forbid it). The answer panel is an ordinary window and shows up in screen shares.

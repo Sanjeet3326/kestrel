@@ -2,24 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
   <title>Kestrel answers</title>
-  <link rel="stylesheet" href="overlay.css" />
 </head>
 <body>
-  <div id="frame">
-    <div id="arrangeBar">
-      <span class="hint">Drag to move · drag the corner to resize</span>
-      <button id="bCompact" type="button">Compact</button>
-      <button id="bDone" type="button" class="primary">Done</button>
-    </div>
-    <div id="stage"></div>
-    <div id="notice"></div>
-    <div id="grip" title="Drag to move"></div>
-    <div id="resize" title="Drag to resize"></div>
-  </div>
-  <script src="../shared/markdown.js"></script>
-  <script src="../../node_modules/mermaid/dist/mermaid.min.js"></script>
-  <script src="overlay.js"></script>
+  <div id="root"></div>
+  <script type="module" src="./overlay/main.tsx"></script>
 </body>
 </html>

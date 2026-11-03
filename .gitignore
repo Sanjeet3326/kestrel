@@ -1,5 +1,8 @@
 node_modules/
 dist/
+release/
 out/
+test-results/
+playwright-report/
 *.zip
 .DS_Store
