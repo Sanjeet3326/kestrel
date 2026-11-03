@@ -6,6 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
+import type { KestrelApi } from '../src/shared/ipc';
+
+declare global { interface Window { kestrel: KestrelApi } }
 
 const ROOT = path.resolve(__dirname, '..');
 const WAV = path.join(ROOT, 'e2e', 'fixtures', 'interviewer.wav');
@@ -119,9 +122,24 @@ test('deepgram live transcription', async () => {
   await expect.poll(() => app.windows().some((w) => w.url().includes('overlay.html'))).toBe(true);
   const ov = app.windows().find((w) => w.url().includes('overlay.html'))!;
 
+  // Default view is answers only; the transcript records in the background.
+  await expect(ov.locator('.transcript-panel')).toHaveCount(0);
   // Words appear live, before the sentence is finished.
   await expect(ov.locator('#caption.live')).toContainText('So, tell me about a time', { timeout: 15_000 });
   if (process.env.E2E_SHOTS) await ov.screenshot({ path: path.join(process.env.E2E_SHOTS, 'caption-live.png') });
+
+  // Transcript hotkey: the panel switches to the live transcript, with the sentence still being spoken.
+  await ov.evaluate(() => window.kestrel.send('overlay:view', 'toggle'));
+  await expect(ov.locator('.transcript-panel .tline.them.partial')).toContainText('So, tell me about a time');
+  await expect(ov.locator('#caption')).toHaveCount(0); // no duplicate caption while the transcript shows
+  // The sentence finishes (no longer partial) and the prepared answer arrives without yanking the view away.
+  await expect(ov.locator('.transcript-panel .tline.them:not(.partial)')).toContainText('you handled a production outage at work.', { timeout: 20_000 });
+  await expect(ov.locator('#notice')).toContainText('New answer ready', { timeout: 20_000 });
+  await expect(ov.locator('.transcript-panel')).toHaveCount(1);
+  if (process.env.E2E_SHOTS) await ov.screenshot({ path: path.join(process.env.E2E_SHOTS, 'transcript-view.png') });
+  // Press again: back to answers, where the prepared answer is waiting.
+  await ov.evaluate(() => window.kestrel.send('overlay:view', 'toggle'));
+  await expect(ov.locator('.transcript-panel')).toHaveCount(0);
   // The finished sentence matches an approved prepared answer: shown instantly.
   await expect(ov.locator('.panel .body')).toContainText('I led the recovery', { timeout: 20_000 });
   await expect(ov.locator('.meta')).toContainText('prepared');

@@ -56,6 +56,8 @@ export class LiveSession {
   private snap!: LiveView;
   private unsubs: (() => void)[] = [];
   private levelFrame = 0;
+  private sentTranscript = '';
+  private transcriptTimer: ReturnType<typeof setTimeout> | null = null;
 
   private constructor(ctx: SessionCtx, private readonly deps: LiveDeps, resume?: Session | null) {
     this.ctx = ctx;
@@ -123,11 +125,25 @@ export class LiveSession {
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   getSnapshot = () => this.snap;
   private publish() {
+    this.syncPanelTranscript();
     this.snap = {
       id: this.id, ctx: this.ctx, startedAt: this.startedAt, transcript: [...this.transcript], answers: [...this.answers],
       levels: { ...this.levels }, hasMic: !!this.micRec, ending: this.ending,
     };
     this.listeners.forEach((fn) => fn());
+  }
+
+  /** Keep the answer panel's transcript view current (it records whether or not the view is showing). */
+  private syncPanelTranscript() {
+    const recent = this.transcript.slice(-150);
+    const sig = recent.map((e) => `${e.id}${e.pending ? 'p' : ''}${e.partial ? '~' : ''}${e.text.length}`).join('|');
+    if (sig === this.sentTranscript || this.transcriptTimer) return;
+    this.transcriptTimer = setTimeout(() => {
+      this.transcriptTimer = null;
+      const lines = this.transcript.slice(-150).map((e) => ({ id: e.id, speaker: e.speaker, text: e.text, partial: !!e.partial, pending: e.pending }));
+      this.sentTranscript = lines.map((e) => `${e.id}${e.pending ? 'p' : ''}${e.partial ? '~' : ''}${e.text.length}`).join('|');
+      if (!this.ended) api.send('overlay:transcript', { lines });
+    }, 120);
   }
 
   private recorderOpts(label: Speaker) {

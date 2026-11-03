@@ -74,3 +74,11 @@ body.compact .panel { padding: 8px 14px 8px; }
 #caption.live { font-style: italic; }
 #caption.final { color: var(--text); }
 body.compact #caption { font-size: calc(var(--fs) * .65); }
+
+/* Live transcript view (transcript hotkey). */
+.transcript-panel .tline { margin: 2px 0; font-size: calc(var(--fs) * .78); line-height: 1.4; }
+.transcript-panel .tline b { font-size: .72em; text-transform: uppercase; letter-spacing: .04em; margin-right: 6px; }
+.transcript-panel .tline.them b { color: #b69cff; } .transcript-panel .tline.me b { color: var(--accent); }
+.transcript-panel .tline.partial, .transcript-panel .tline.pending { color: var(--muted); font-style: italic; }
+.transcript-panel .tline.idle { color: var(--muted); }
+.transcript-panel .scroller { min-height: 3.5em; }

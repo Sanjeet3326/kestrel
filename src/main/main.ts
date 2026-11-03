@@ -16,7 +16,7 @@ import { createLogger, redact } from './logger';
 import { initCrashReporting, crashReportingActive, reportError } from './crash';
 import * as ats from '../shared/ats';
 import * as Hotkeys from '../shared/hotkeys';
-import type { Bounds, Events, FailedHotkey, Invokes, Sends } from '../shared/ipc';
+import type { Bounds, Events, FailedHotkey, Invokes, PanelView, Sends, TranscriptSnapshot } from '../shared/ipc';
 import type { Notes, OverlayLayout, PrepPack, SessionCtx, Story } from '../shared/types';
 
 // ---------- startup: paths, build info, logging, opt-in crash reporting (must precede app 'ready') ----------
@@ -51,6 +51,8 @@ let overlay: BrowserWindow | null = null; // answers-only window shown during a 
 let store: Store;
 let liveSession = false;
 let arranging = false;
+let panelView: PanelView = 'answers'; // answers by default; the transcript records in the background either way
+let lastTranscript: TranscriptSnapshot | null = null; // replayed if the panel reloads
 let registered: string[] = []; // accelerators currently registered by us
 const inflight = new Map<string, AbortController>(); // reqId -> AbortController
 
@@ -185,18 +187,18 @@ function openOverlay() {
   overlay.setOpacity(Number(s.overlayOpacity) || 1);
   loadPage(overlay, 'overlay');
   watchRenderer(overlay, 'overlay');
-  overlay.webContents.once('did-finish-load', () => sendOverlayConfig(true));
   overlay.webContents.on('render-process-gone', () => { if (liveSession) setTimeout(openOverlay, 300); });
   overlay.on('closed', () => { overlay = null; });
   arranging = false;
 }
 
-function sendOverlayConfig(greet: boolean) {
+function overlayConfig(greet: boolean) {
   const s = store.getSettings();
   const keys = Hotkeys.resolve(s.hotkeys);
   const labels = Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, Hotkeys.format(v, isMac)]));
-  toOverlay('ov:config', { fontSize: Number(s.overlayFontSize) || 18, compact: !!s.overlayCompact, keys: labels, greet });
+  return { fontSize: Number(s.overlayFontSize) || 18, compact: !!s.overlayCompact, keys: labels, greet };
 }
+const sendOverlayConfig = (greet: boolean) => toOverlay('ov:config', overlayConfig(greet));
 
 function closeOverlay() {
   if (overlay && !overlay.isDestroyed()) overlay.close();
@@ -211,6 +213,12 @@ function setArranging(on: boolean) {
   setPassThrough(!on);
   toOverlay('ov:arrange', on);
   if (!on) saveLayout();
+}
+
+function setPanelView(v: PanelView | 'toggle') {
+  panelView = v === 'toggle' ? (panelView === 'answers' ? 'transcript' : 'answers') : v;
+  if (overlay && !overlay.isDestroyed() && !overlay.isVisible()) overlay.showInactive();
+  toOverlay('ov:view', panelView);
 }
 
 function setCompact(on: boolean) {
@@ -261,12 +269,14 @@ function onHotkey(action: string) {
   }
   if (action === 'arrange') return setArranging(!arranging);
   if (action === 'compact') return setCompact(!store.getSettings().overlayCompact);
+  if (action === 'transcript') return setPanelView('toggle');
   if (['scroll-up', 'scroll-down', 'prev', 'next'].includes(action)) return toOverlay('ov:key', action);
   toWin('hotkey', action);
 }
 
 function startLiveMode() {
   liveSession = true;
+  panelView = 'answers';
   openOverlay();
   const failed = registerSessionHotkeys();
   win?.hide();
@@ -282,6 +292,8 @@ function endLiveMode() {
   if (liveSession) log.info('live session ended');
   closeAllStreams();
   liveSession = false;
+  lastTranscript = null;
+  panelView = 'answers';
   unregisterSessionHotkeys();
   closeOverlay();
 }
@@ -589,6 +601,8 @@ function ipc() {
     win?.focus();
     return {};
   });
+  listen('overlay:transcript', (t) => { lastTranscript = t; toOverlay('ov:transcript', t); });
+  listen('overlay:view', (v) => setPanelView(v));
   listen('overlay:caption', (c) => { if (store.getSettings().overlayCaptions !== false) toOverlay('ov:caption', c); });
   handle('overlay:notice', (_e, { text, isError }) => {
     fakes?.notices.push(text);
@@ -597,6 +611,7 @@ function ipc() {
   });
   handle('overlay:resetLayouts', () => { store.saveSettings({ overlayLayouts: {} }); return true; });
   handle('overlay:getBounds', () => overlay?.getBounds());
+  handle('overlay:ready', () => ({ config: overlayConfig(true), transcript: lastTranscript, view: panelView }));
 
   // from the overlay: drag / resize / grip hover / arrange buttons
   listen('overlay:setBounds', (b) => {
