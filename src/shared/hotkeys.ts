@@ -13,10 +13,14 @@ export const ACTIONS = [
   { id: 'compact', label: 'Compact mode on / off', def: 'CommandOrControl+Shift+D' },
   { id: 'transcript', label: 'Live transcript on / off', def: 'CommandOrControl+Shift+L' },
   { id: 'end', label: 'End session', def: 'CommandOrControl+Shift+Q' },
+  { id: 'toggle-app', label: 'Hide / show Kestrel (works any time)', def: 'CommandOrControl+Shift+H' },
 ] as const;
 
 export type HotkeyAction = (typeof ACTIONS)[number]['id'];
 export type HotkeyMap = Record<HotkeyAction, string>;
+
+/** Shortcuts that stay registered all the time, not just during a live session. */
+export const ALWAYS_ON: readonly HotkeyAction[] = ['toggle-app'];
 
 export const DEFAULTS = Object.fromEntries(ACTIONS.map((a) => [a.id, a.def])) as HotkeyMap;
 const MODIFIERS = ['CommandOrControl', 'Command', 'Control', 'Super', 'Alt', 'Shift'];

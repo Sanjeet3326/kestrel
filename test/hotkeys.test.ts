@@ -32,3 +32,9 @@ test('formats for each platform; resolve keeps new defaults', () => {
   assert.strictEqual(r.end, H.DEFAULTS.end);
   assert.ok(!('bogus' in r));
 });
+
+test('hide / show Kestrel is always on and has a valid default', () => {
+  assert.ok(H.ALWAYS_ON.includes('toggle-app'));
+  assert.strictEqual(H.DEFAULTS['toggle-app'], 'CommandOrControl+Shift+H');
+  assert.strictEqual(H.resolve({})['toggle-app'], 'CommandOrControl+Shift+H'); // older saved settings pick it up
+});

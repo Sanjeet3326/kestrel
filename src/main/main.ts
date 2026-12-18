@@ -53,7 +53,9 @@ let liveSession = false;
 let arranging = false;
 let panelView: PanelView = 'answers'; // answers by default; the transcript records in the background either way
 let lastTranscript: TranscriptSnapshot | null = null; // replayed if the panel reloads
-let registered: string[] = []; // accelerators currently registered by us
+let registered: string[] = []; // accelerators currently registered by us (live session)
+let appHotkey: string | null = null; // the always-on "hide / show Kestrel" accelerator
+let hiddenByHotkey: BrowserWindow[] | null = null; // windows hidden by that shortcut, restored on the next press
 const inflight = new Map<string, AbortController>(); // reqId -> AbortController
 
 // ---------- typed IPC helpers ----------
@@ -247,6 +249,7 @@ function registerSessionHotkeys(): FailedHotkey[] {
   const keys = Hotkeys.resolve(store.getSettings().hotkeys);
   const failed: FailedHotkey[] = [];
   for (const [action, accel] of Object.entries(keys)) {
+    if (Hotkeys.ALWAYS_ON.includes(action as Hotkeys.HotkeyAction)) continue;
     let ok = false;
     try { ok = globalShortcut.register(accel, () => onHotkey(action)); } catch { ok = false; }
     if (ok) registered.push(accel); else failed.push({ action, accel: Hotkeys.format(accel, isMac), label: Hotkeys.label(action) });
@@ -258,6 +261,37 @@ function registerSessionHotkeys(): FailedHotkey[] {
 function unregisterSessionHotkeys() {
   registered.forEach((a) => { try { globalShortcut.unregister(a); } catch { /* already gone */ } });
   registered = [];
+}
+
+// ---------- always-on shortcut: hide the whole app / bring it back ----------
+function registerAppHotkey(): FailedHotkey | null {
+  if (appHotkey) { try { globalShortcut.unregister(appHotkey); } catch { /* gone */ } appHotkey = null; }
+  const accel = Hotkeys.resolve(store.getSettings().hotkeys)['toggle-app'];
+  let ok = false;
+  try { ok = globalShortcut.register(accel, toggleApp); } catch { ok = false; }
+  if (ok) { appHotkey = accel; return null; }
+  log.warn(`hide/show shortcut unavailable: ${accel}`);
+  return { action: 'toggle-app', accel: Hotkeys.format(accel, isMac), label: Hotkeys.label('toggle-app') };
+}
+
+function toggleApp() {
+  const alive = (w: BrowserWindow | null): w is BrowserWindow => !!w && !w.isDestroyed();
+  const showing = [win, overlay].filter(alive).filter((w) => w.isVisible() && !w.isMinimized());
+  if (showing.length) {
+    hiddenByHotkey = showing;
+    showing.forEach((w) => w.hide());
+    log.info('hidden with shortcut');
+    return;
+  }
+  // Bring back what the shortcut hid; if nothing (or it's gone), bring the main window to the front.
+  const back = (hiddenByHotkey ?? []).filter(alive);
+  hiddenByHotkey = null;
+  if (!back.length && alive(win)) back.push(win);
+  for (const w of back) {
+    if (w.isMinimized()) w.restore();
+    if (w === overlay) w.showInactive(); else { w.show(); w.focus(); }
+  }
+  log.info('shown with shortcut');
 }
 
 function onHotkey(action: string) {
@@ -420,6 +454,7 @@ function ipc() {
     const s = store.saveSettings(patch);
     if (overlay && patch.overlayOpacity !== undefined) overlay.setOpacity(Number(patch.overlayOpacity) || 1);
     if (patch.hotkeys && liveSession) registerSessionHotkeys();
+    if (patch.hotkeys) registerAppHotkey();
     if ((patch.hotkeys || patch.overlayFontSize) && overlay) sendOverlayConfig(false);
     if (patch.crashReports !== undefined) log.info(`crash reports ${patch.crashReports ? 'enabled' : 'disabled'} (applies after restart)`);
     return s;
@@ -442,7 +477,7 @@ function ipc() {
   handle('hotkeys:check', (_e, map) => {
     const taken: Record<string, string> = {};
     for (const [action, accel] of Object.entries(map ?? {})) {
-      if (!accel || registered.includes(accel)) continue;
+      if (!accel || registered.includes(accel) || accel === appHotkey) continue;
       try {
         if (globalShortcut.register(accel, () => {})) globalShortcut.unregister(accel);
         else taken[action] = 'Already used by another app';
@@ -661,6 +696,7 @@ void app.whenReady().then(() => {
   setupDisplayMedia();
   ipc();
   createWindow();
+  registerAppHotkey();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
