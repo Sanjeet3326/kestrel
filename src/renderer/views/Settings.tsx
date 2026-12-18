@@ -111,7 +111,7 @@ export function SettingsView() {
       </div>
 
       <h2>Keyboard shortcuts</h2>
-      <p className="muted" style={{ fontSize: 12, marginTop: 0 }}>Active only during a live session, so they never interfere with other apps otherwise. Click a shortcut, then press the new key combination (Esc cancels).</p>
+      <p className="muted" style={{ fontSize: 12, marginTop: 0 }}>Active only during a live session, so they never interfere with other apps otherwise. The one exception is “Hide / show Kestrel”, which works any time. Click a shortcut, then press the new key combination (Esc cancels).</p>
       <div className="hk-table">
         {Hotkeys.ACTIONS.map((a) => (
           <div key={a.id} className="hk-row">
