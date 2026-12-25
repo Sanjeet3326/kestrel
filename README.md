@@ -4,6 +4,10 @@ Desktop app (Electron) for interviews, sales calls, client calls and meetings. I
 transcribes them live, detects questions, and streams suggested answers grounded in your resume, the job description
 and your own instructions. After the call it writes notes, action items and feedback.
 
+[Setup](#run) · [Screenshots](#screenshots) · [Responsible use](#responsible-use)
+
+![Kestrel setup wizard](docs/screenshots/setup-wizard.png)
+
 ## Features
 | Area | What it does |
 |---|---|
@@ -91,7 +95,7 @@ test/           Unit tests (Vitest)        e2e/  End-to-end test (Playwright) + 
 Tell other participants when you transcribe a call. Don't use Kestrel where assistance is not allowed (for example, proctored exams or interviews that forbid it). The answer panel is an ordinary window and shows up in screen shares.
 
 ## Screenshots
-![Setup wizard](docs/screenshots/setup-wizard.png)
+
 ![Prep pack review](docs/screenshots/prep-pack.png)
 ![Story bank, hotkeys, crash recovery, movable answer panel](docs/screenshots/stories-hotkeys-recovery-panel.png)
 ![Live captions while they speak, then your prepared answer](docs/screenshots/live-captions.png)
