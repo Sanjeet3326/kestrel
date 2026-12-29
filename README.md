@@ -100,3 +100,7 @@ Tell other participants when you transcribe a call. Don't use Kestrel where assi
 ![Story bank, hotkeys, crash recovery, movable answer panel](docs/screenshots/stories-hotkeys-recovery-panel.png)
 ![Live captions while they speak, then your prepared answer](docs/screenshots/live-captions.png)
 ![Live transcript view (Ctrl/⌘+Shift+L)](docs/screenshots/transcript-view.png)
+
+## Development notes
+
+**December 26, 2026** — I worked on the setup wizard, settings screen and Windows app icon in my local build. I also worked on tests for overlay windows and app resilience. These changes were still local when I wrote this note.
